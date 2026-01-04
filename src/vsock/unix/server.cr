@@ -1,0 +1,89 @@
+module VSock::Unix
+  # Virtual Unix server wrapper.
+  # Wraps a raw listener IO handle from the provider and delegates operations to it.
+  class Server
+    @provider : Provider
+    @listener : IO?
+    @path : String?
+    @type : ::Socket::Type
+
+    # Internal constructor - used by ServerProxy
+    protected def initialize(@provider : Provider, @listener : IO? = nil,
+                             @path : String? = nil, @type : ::Socket::Type = ::Socket::Type::STREAM)
+    end
+
+    # Deferred bind - delegates to provider
+    def bind(path : String, type : ::Socket::Type = ::Socket::Type::STREAM, backlog : Int32 = 128) : Nil
+      raise ::Socket::Error.new("Already bound") if @listener
+      @listener = @provider.bind(path, type, backlog)
+      @path = path
+      @type = type
+    end
+
+    def accept : Socket
+      listener = @listener || raise ::Socket::Error.new("Not listening")
+      client_io = @provider.accept(listener)
+      Socket.new(@provider, client_io, @path, @type)
+    end
+
+    def accept? : Socket?
+      accept
+    rescue
+      nil
+    end
+
+    def accept(& : Socket ->) : Nil
+      socket = accept
+      begin
+        yield socket
+      ensure
+        socket.close
+      end
+    end
+
+    def accept?(& : Socket ->) : Nil
+      if socket = accept?
+        begin
+          yield socket
+        ensure
+          socket.close
+        end
+      end
+    end
+
+    # --- Address Methods ---
+
+    def path : String
+      if listener = @listener.as?(::UNIXServer)
+        listener.path || ""
+      else
+        @path || ""
+      end
+    end
+
+    def local_address : ::Socket::UNIXAddress
+      if listener = @listener.as?(::UNIXServer)
+        listener.local_address
+      else
+        ::Socket::UNIXAddress.new(@path || "")
+      end
+    end
+
+    # --- Socket Type ---
+
+    def type : ::Socket::Type
+      @type
+    end
+
+    # --- Lifecycle ---
+
+    def close : Nil
+      @listener.try &.close
+      @listener = nil
+    end
+
+    def closed? : Bool
+      @listener.nil? || (@listener.try(&.closed?) || false)
+    end
+  end
+end

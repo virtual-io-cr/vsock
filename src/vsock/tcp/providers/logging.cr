@@ -1,0 +1,49 @@
+require "../../middleware/logging"
+
+module VSock::TCP::Providers
+  # Logging middleware for TCP connections.
+  # Logs all network operations.
+  class Logging < DelegatingProvider
+    include Middleware::LoggingCore
+
+    def initialize(inner : Provider, @log_io : IO = STDOUT, @log_prefix : String = "[VSock::TCP]")
+      super(inner)
+    end
+
+    def connect(addr : ::Socket::IPAddress, timeout : Time::Span?) : IO
+      log "CONNECT #{addr}"
+      io = super
+      log "CONNECTED to #{addr}"
+      io
+    rescue ex
+      log "CONNECT FAILED #{addr}: #{ex.message}"
+      raise ex
+    end
+
+    def bind(addr : ::Socket::IPAddress, backlog : Int32, reuse_port : Bool) : IO
+      log "BIND #{addr} (backlog=#{backlog}, reuse_port=#{reuse_port})"
+      io = super
+      log "BOUND to #{addr}"
+      io
+    rescue ex
+      log "BIND FAILED #{addr}: #{ex.message}"
+      raise ex
+    end
+
+    def accept(listener : IO) : IO
+      log "ACCEPT waiting..."
+      io = super
+      log "ACCEPTED connection"
+      io
+    rescue ex
+      log "ACCEPT FAILED: #{ex.message}"
+      raise ex
+    end
+
+    def resolve(hostname : String) : Array(::Socket::IPAddress)
+      result = super
+      log "RESOLVE #{hostname} -> #{result.map(&.to_s).join(", ")}"
+      result
+    end
+  end
+end

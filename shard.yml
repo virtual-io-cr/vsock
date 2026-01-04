@@ -1,0 +1,24 @@
+name: vsock
+version: 0.1.0
+
+description: |
+  Virtual socket abstraction for Crystal.
+
+  Provides a pluggable socket provider system (similar to VFS) that enables
+  dependency-injected network I/O for testing (mock sockets), sandboxing
+  (restricted providers), and flexible routing/observability (logging, latency,
+  filtering).
+
+authors:
+  - Stephen Belanger <admin@stephenbelanger.com>
+
+homepage: https://github.com/stephenbelanger/vsock
+repository: https://github.com/stephenbelanger/vsock
+
+crystal: ">= 1.11.0"
+
+license: MIT
+
+# dependencies:
+#   logit:
+#     github: watzon/logit

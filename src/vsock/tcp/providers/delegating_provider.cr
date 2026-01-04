@@ -1,0 +1,27 @@
+module VSock::TCP::Providers
+  # Abstract base class for middleware providers.
+  # Delegates all operations to @inner by default.
+  # Subclasses override only the methods they need to intercept.
+  abstract class DelegatingProvider < Provider
+    getter inner : Provider
+
+    def initialize(@inner : Provider)
+    end
+
+    def connect(addr : ::Socket::IPAddress, timeout : Time::Span?) : IO
+      @inner.connect(addr, timeout)
+    end
+
+    def bind(addr : ::Socket::IPAddress, backlog : Int32, reuse_port : Bool) : IO
+      @inner.bind(addr, backlog, reuse_port)
+    end
+
+    def accept(listener : IO) : IO
+      @inner.accept(listener)
+    end
+
+    def resolve(hostname : String) : Array(::Socket::IPAddress)
+      @inner.resolve(hostname)
+    end
+  end
+end

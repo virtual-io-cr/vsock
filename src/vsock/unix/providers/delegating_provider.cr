@@ -1,0 +1,26 @@
+module VSock::Unix::Providers
+  # Base class for middleware providers that delegate to an inner provider.
+  abstract class DelegatingProvider < Provider
+    getter inner : Provider
+
+    def initialize(@inner : Provider)
+    end
+
+    # Default implementations delegate to inner provider
+    def connect(path : String, type : ::Socket::Type) : IO
+      @inner.connect(path, type)
+    end
+
+    def pair(type : ::Socket::Type) : {IO, IO}
+      @inner.pair(type)
+    end
+
+    def bind(path : String, type : ::Socket::Type, backlog : Int32) : IO
+      @inner.bind(path, type, backlog)
+    end
+
+    def accept(listener : IO) : IO
+      @inner.accept(listener)
+    end
+  end
+end

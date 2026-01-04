@@ -1,0 +1,30 @@
+require "../../memory/gateway"
+
+module VSock::Unix::Providers
+  # In-memory provider for testing (no actual file system or network I/O).
+  class Memory < Provider
+    @gateway : VSock::Memory::Gateway
+
+    def initialize(@gateway : VSock::Memory::Gateway = VSock::Memory::Gateway.new)
+    end
+
+    getter gateway : VSock::Memory::Gateway
+
+    def connect(path : String, type : ::Socket::Type) : IO
+      client_io, _ = @gateway.connect_unix(path)
+      client_io
+    end
+
+    def pair(type : ::Socket::Type) : {IO, IO}
+      @gateway.create_unix_pair
+    end
+
+    def bind(path : String, type : ::Socket::Type, backlog : Int32) : IO
+      @gateway.bind_unix(path, backlog)
+    end
+
+    def accept(listener : IO) : IO
+      listener.as(VSock::Memory::Gateway::VirtualUnixListener).accept
+    end
+  end
+end
