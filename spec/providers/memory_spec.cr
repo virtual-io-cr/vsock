@@ -40,10 +40,8 @@ describe "Memory providers" do
       server = network.server.new("0.0.0.0", 8080)
 
       spawn do
-        begin
-          server.accept
-        rescue IO::Error
-        end
+        server.accept
+      rescue IO::Error
       end
 
       socket = network.socket.new("127.0.0.1", 8080)
@@ -120,10 +118,8 @@ describe "Memory providers" do
       server = network.server.new("0.0.0.0", 8080)
 
       spawn do
-        begin
-          server.accept
-        rescue IO::Error
-        end
+        server.accept
+      rescue IO::Error
       end
 
       # Should match wildcard listener
