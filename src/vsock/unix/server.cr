@@ -30,10 +30,10 @@ module VSock::Unix
     end
 
     def accept? : Socket?
-      return nil if @closed.get(:acquire)
+      return if @closed.get(:acquire)
       listener = @listener || raise ::Socket::Error.new("Not listening")
       client_io = @provider.accept?(listener)
-      return nil unless client_io
+      return unless client_io
       Socket.new(@provider, client_io, @path, @type)
     end
 

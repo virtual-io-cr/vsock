@@ -11,12 +11,12 @@ describe "TCP provider wrappers" do
       network = VSock::TCP::Network.new(provider)
 
       server = VSock::TCP::Network.new(base).server.new("192.0.2.1", 8080)
-      spawn {
+      spawn do
         begin
           server.accept
         rescue IO::Error
         end
-      }
+      end
 
       expect_raises(VSock::Middleware::ConnectionDenied) do
         network.socket.new("blocked.com", 8080)
@@ -40,12 +40,12 @@ describe "TCP provider wrappers" do
       network = VSock::TCP::Network.new(provider)
 
       server = network.server.new("127.0.0.1", 8080)
-      spawn {
+      spawn do
         begin
           server.accept
         rescue IO::Error
         end
-      }
+      end
 
       expect_raises(VSock::Middleware::ConnectionDenied, "Port blocked: 25") do
         network.socket.new("localhost", 25)
@@ -64,12 +64,12 @@ describe "TCP provider wrappers" do
       network = VSock::TCP::Network.new(provider)
 
       server = network.server.new("127.0.0.1", 8080)
-      spawn {
+      spawn do
         begin
           server.accept
         rescue IO::Error
         end
-      }
+      end
 
       socket = network.socket.new("localhost", 8080)
       socket.should be_a(VSock::TCP::Socket)
@@ -80,12 +80,12 @@ describe "TCP provider wrappers" do
 
       # But other hosts should fail
       server2 = VSock::TCP::Network.new(base).server.new("192.0.2.1", 8080)
-      spawn {
+      spawn do
         begin
           server2.accept
         rescue IO::Error
         end
-      }
+      end
 
       expect_raises(VSock::Middleware::ConnectionDenied, "Host not in allowlist: 192.0.2.1") do
         network.socket.new("example.com", 8080)
@@ -115,12 +115,12 @@ describe "TCP provider wrappers" do
       network = VSock::TCP::Network.new(provider)
 
       server = network.server.new("127.0.0.1", 8080)
-      spawn {
+      spawn do
         begin
           server.accept
         rescue IO::Error
         end
-      }
+      end
 
       network.socket.new("localhost", 8080)
 
@@ -181,12 +181,12 @@ describe "TCP provider wrappers" do
       network = VSock::TCP::Network.new(provider)
 
       server = network.server.new("127.0.0.1", 8080)
-      spawn {
+      spawn do
         begin
           server.accept
         rescue IO::Error
         end
-      }
+      end
 
       start_time = Time.instant
       network.socket.new("localhost", 8080)
@@ -275,12 +275,12 @@ describe "TCP provider wrappers" do
       network = VSock::TCP::Network.new(provider)
 
       server = network.server.new("10.0.0.1", 8080)
-      spawn {
+      spawn do
         begin
           server.accept
         rescue IO::Error
         end
-      }
+      end
 
       network.socket.new("api.local", 8080)
 
@@ -306,12 +306,12 @@ describe "TCP provider wrappers" do
       network = VSock::TCP::Network.new(provider)
 
       server = VSock::TCP::Network.new(base).server.new("10.0.0.1", 8080)
-      spawn {
+      spawn do
         begin
           server.accept
         rescue IO::Error
         end
-      }
+      end
 
       # Filtering wraps CustomResolver, so blocking happens before resolution
       expect_raises(VSock::Middleware::ConnectionDenied) do
@@ -373,10 +373,8 @@ describe "TCP provider wrappers" do
 
       server = network.server.new("127.0.0.1", 8080)
       spawn do
-        begin
-          server.accept
-        rescue IO::Error
-        end
+        server.accept
+      rescue IO::Error
       end
 
       # Error message should contain allowlist details

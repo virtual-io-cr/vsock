@@ -52,30 +52,30 @@ module VSock::Unix
       # Shadow ::UNIXSocket
       module UNIXSocket
         def self.new(path : Path | String, type : ::Socket::Type = ::Socket::Type::STREAM)
-          {{@type}}.unix.socket.new(path, type)
+          {{ @type }}.unix.socket.new(path, type)
         end
 
         def self.open(path : Path | String, type : ::Socket::Type = ::Socket::Type::STREAM, &block : VSock::Unix::Socket ->)
-          {{@type}}.unix.socket.open(path, type, &block)
+          {{ @type }}.unix.socket.open(path, type, &block)
         end
 
         def self.pair(type : ::Socket::Type = ::Socket::Type::STREAM)
-          {{@type}}.unix.socket.pair(type)
+          {{ @type }}.unix.socket.pair(type)
         end
 
         def self.pair(type : ::Socket::Type = ::Socket::Type::STREAM, &block : VSock::Unix::Socket, VSock::Unix::Socket ->)
-          {{@type}}.unix.socket.pair(type, &block)
+          {{ @type }}.unix.socket.pair(type, &block)
         end
       end
 
       # Shadow ::UNIXServer
       module UNIXServer
         def self.new(path : Path | String, type : ::Socket::Type = ::Socket::Type::STREAM, backlog : Int32 = 128)
-          {{@type}}.unix.server.new(path, type, backlog)
+          {{ @type }}.unix.server.new(path, type, backlog)
         end
 
         def self.open(path : Path | String, type : ::Socket::Type = ::Socket::Type::STREAM, backlog : Int32 = 128, &block : VSock::Unix::Server ->)
-          {{@type}}.unix.server.open(path, type, backlog, &block)
+          {{ @type }}.unix.server.open(path, type, backlog, &block)
         end
       end
     end

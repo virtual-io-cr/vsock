@@ -82,26 +82,26 @@ module VSock::Middleware
         parse_with_prefix?(clean[0...slash_idx], clean[(slash_idx + 1)..])
       else
         ip = CanonicalIP.parse?(clean)
-        return nil unless ip
+        return unless ip
         CIDR.new(ip, ip.v4? ? 32 : 128)
       end
     end
 
     private def self.parse_with_prefix?(ip_part : String, prefix_part : String) : CIDR?
       prefix = prefix_part.to_i?
-      return nil unless prefix && prefix >= 0
+      return unless prefix && prefix >= 0
 
       ip = CanonicalIP.parse?(ip_part)
-      return nil unless ip
+      return unless ip
 
       if ipv4_mapped_literal?(ip_part)
-        return nil if prefix > 128
+        return if prefix > 128
         adjusted = prefix >= 96 ? prefix - 96 : 0
         return CIDR.new(ip, adjusted)
       end
 
       max_prefix = ip.v4? ? 32 : 128
-      return nil if prefix > max_prefix
+      return if prefix > max_prefix
       CIDR.new(ip, prefix)
     end
 
@@ -296,7 +296,7 @@ module VSock::Middleware
       end
 
       if allowed.empty?
-        raise last_denied || ConnectionDenied.new("Host blocked: #{hostname}")
+        raise(last_denied || ConnectionDenied.new("Host blocked: #{hostname}"))
       end
 
       cache_resolved_ips(ips_to_cache) if hostname_explicitly_allowed

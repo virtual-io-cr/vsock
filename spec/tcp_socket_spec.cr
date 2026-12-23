@@ -6,11 +6,9 @@ describe VSock::TCP::Socket do
       network = VSock::TCP.memory
       server = network.server.new("192.0.2.1", 80)
       spawn do
-        begin
-          server.accept
-        rescue IO::Error
-          # Server closed - expected
-        end
+        server.accept
+      rescue IO::Error
+        # Server closed - expected
       end
 
       socket = network.socket.new("example.com", 80)
@@ -29,11 +27,9 @@ describe VSock::TCP::Socket do
       network = VSock::TCP.memory
       server = network.server.new("192.0.2.1", 80)
       spawn do
-        begin
-          server.accept
-        rescue IO::Error
-          # Server closed - expected
-        end
+        server.accept
+      rescue IO::Error
+        # Server closed - expected
       end
 
       socket = network.socket.new("example.com", 80)
@@ -52,14 +48,12 @@ describe VSock::TCP::Socket do
       ready = Channel(Nil).new
 
       spawn do
-        begin
-          client = server.accept
-          client.write("test".to_slice)
-          client.flush
-          ready.send(nil) # Signal that data is ready
-        rescue IO::Error
-          # Server closed - expected
-        end
+        client = server.accept
+        client.write("test".to_slice)
+        client.flush
+        ready.send(nil) # Signal that data is ready
+      rescue IO::Error
+        # Server closed - expected
       end
 
       socket = network.socket.new("example.com", 80)
@@ -80,11 +74,9 @@ describe VSock::TCP::Socket do
       network = VSock::TCP.memory
       server = network.server.new("192.0.2.1", 80)
       spawn do
-        begin
-          server.accept
-        rescue IO::Error
-          # Server closed - expected
-        end
+        server.accept
+      rescue IO::Error
+        # Server closed - expected
       end
 
       socket = network.socket.new("example.com", 80)
@@ -101,11 +93,9 @@ describe VSock::TCP::Socket do
       network = VSock::TCP.memory
       server = network.server.new("192.0.2.1", 80)
       spawn do
-        begin
-          server.accept
-        rescue IO::Error
-          # Server closed - expected
-        end
+        server.accept
+      rescue IO::Error
+        # Server closed - expected
       end
 
       socket = network.socket.new("example.com", 80)
@@ -123,11 +113,9 @@ describe VSock::TCP::Socket do
       network = VSock::TCP.memory
       server = network.server.new("192.0.2.1", 80)
       spawn do
-        begin
-          server.accept
-        rescue IO::Error
-          # Server closed - expected
-        end
+        server.accept
+      rescue IO::Error
+        # Server closed - expected
       end
 
       socket = network.socket.new("example.com", 80)
@@ -143,11 +131,9 @@ describe VSock::TCP::Socket do
       network = VSock::TCP.memory
       server = network.server.new("192.0.2.1", 80)
       spawn do
-        begin
-          server.accept
-        rescue IO::Error
-          # Server closed - expected
-        end
+        server.accept
+      rescue IO::Error
+        # Server closed - expected
       end
 
       socket = network.socket.new("example.com", 80)
@@ -163,11 +149,9 @@ describe VSock::TCP::Socket do
       network = VSock::TCP.memory
       server = network.server.new("192.0.2.1", 80)
       spawn do
-        begin
-          server.accept
-        rescue IO::Error
-          # Server closed - expected
-        end
+        server.accept
+      rescue IO::Error
+        # Server closed - expected
       end
 
       socket = network.socket.new("example.com", 80)
@@ -182,11 +166,9 @@ describe VSock::TCP::Socket do
       network = VSock::TCP.memory
       server = network.server.new("192.0.2.1", 80)
       spawn do
-        begin
-          server.accept
-        rescue IO::Error
-          # Server closed - expected
-        end
+        server.accept
+      rescue IO::Error
+        # Server closed - expected
       end
 
       socket = network.socket.new("example.com", 80)
@@ -203,11 +185,9 @@ describe VSock::TCP::Socket do
       network = VSock::TCP.memory
       server = network.server.new("192.0.2.1", 80)
       spawn do
-        begin
-          server.accept
-        rescue IO::Error
-          # Server closed - expected
-        end
+        server.accept
+      rescue IO::Error
+        # Server closed - expected
       end
 
       socket = network.socket.new("example.com", 80)
@@ -222,11 +202,9 @@ describe VSock::TCP::Socket do
       network = VSock::TCP.memory
       server = network.server.new("192.0.2.1", 80)
       spawn do
-        begin
-          server.accept
-        rescue IO::Error
-          # Server closed - expected
-        end
+        server.accept
+      rescue IO::Error
+        # Server closed - expected
       end
 
       socket = network.socket.new("example.com", 80)
@@ -243,11 +221,9 @@ describe VSock::TCP::Socket do
       network = VSock::TCP.memory
       server = network.server.new("192.0.2.1", 80)
       spawn do
-        begin
-          server.accept
-        rescue IO::Error
-          # Server closed - expected
-        end
+        server.accept
+      rescue IO::Error
+        # Server closed - expected
       end
 
       socket = network.socket.new("example.com", 80)
@@ -262,11 +238,9 @@ describe VSock::TCP::Socket do
       network = VSock::TCP.memory
       server = network.server.new("192.0.2.1", 80)
       spawn do
-        begin
-          server.accept
-        rescue IO::Error
-          # Server closed - expected
-        end
+        server.accept
+      rescue IO::Error
+        # Server closed - expected
       end
 
       socket = network.socket.new("example.com", 80)
@@ -283,11 +257,9 @@ describe VSock::TCP::Socket do
       network = VSock::TCP.memory
       server = network.server.new("192.0.2.1", 80)
       spawn do
-        begin
-          server.accept
-        rescue IO::Error
-          # Server closed - expected
-        end
+        server.accept
+      rescue IO::Error
+        # Server closed - expected
       end
 
       socket = network.socket.new("example.com", 80)
@@ -302,11 +274,9 @@ describe VSock::TCP::Socket do
       network = VSock::TCP.memory
       server = network.server.new("192.0.2.1", 80)
       spawn do
-        begin
-          server.accept
-        rescue IO::Error
-          # Server closed - expected
-        end
+        server.accept
+      rescue IO::Error
+        # Server closed - expected
       end
 
       socket = network.socket.new("example.com", 80)
@@ -323,11 +293,9 @@ describe VSock::TCP::Socket do
       network = VSock::TCP.memory
       server = network.server.new("192.0.2.1", 80)
       spawn do
-        begin
-          server.accept
-        rescue IO::Error
-          # Server closed - expected
-        end
+        server.accept
+      rescue IO::Error
+        # Server closed - expected
       end
 
       socket = network.socket.new("example.com", 80)
@@ -343,11 +311,9 @@ describe VSock::TCP::Socket do
       network = VSock::TCP.memory
       server = network.server.new("192.0.2.1", 80)
       spawn do
-        begin
-          server.accept
-        rescue IO::Error
-          # Server closed - expected
-        end
+        server.accept
+      rescue IO::Error
+        # Server closed - expected
       end
 
       socket = network.socket.new("example.com", 80)

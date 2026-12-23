@@ -39,12 +39,12 @@ describe "Memory providers" do
       network = VSock::TCP.memory(gateway)
       server = network.server.new("0.0.0.0", 8080)
 
-      spawn {
+      spawn do
         begin
           server.accept
         rescue IO::Error
         end
-      }
+      end
 
       socket = network.socket.new("127.0.0.1", 8080)
 
@@ -64,10 +64,8 @@ describe "Memory providers" do
       server = network.server.new("0.0.0.0", 8080)
 
       spawn do
-        begin
-          2.times { server.accept }
-        rescue IO::Error
-        end
+        2.times { server.accept }
+      rescue IO::Error
       end
 
       socket1 = network.socket.new("127.0.0.1", 8080)
@@ -121,12 +119,12 @@ describe "Memory providers" do
       network = VSock::TCP.memory(gateway)
       server = network.server.new("0.0.0.0", 8080)
 
-      spawn {
+      spawn do
         begin
           server.accept
         rescue IO::Error
         end
-      }
+      end
 
       # Should match wildcard listener
       client = network.socket.new("127.0.0.1", 8080)

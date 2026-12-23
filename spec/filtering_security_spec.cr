@@ -70,10 +70,8 @@ describe "Filtering Security Hardening" do
       # Start mock server on unfiltered base
       server = VSock::TCP::Network.new(base).server.new("203.0.113.10", 443)
       spawn do
-        begin
-          server.accept.close
-        rescue IO::Error
-        end
+        server.accept.close
+      rescue IO::Error
       end
 
       network = VSock::TCP::Network.new(filter)

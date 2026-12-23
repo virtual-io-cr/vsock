@@ -38,7 +38,7 @@ module VSock::TCP
       end
 
       if io.nil? || connected_addr.nil?
-        raise last_error || ::Socket::Error.new("Could not connect to #{host}:#{port}")
+        raise(last_error || ::Socket::Error.new("Could not connect to #{host}:#{port}"))
       end
 
       # Determine local address from IO if possible

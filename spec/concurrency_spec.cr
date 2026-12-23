@@ -10,16 +10,14 @@ describe "Concurrency" do
 
       # Server echoes data back
       spawn do
-        begin
-          client = server.accept
-          buffer = Bytes.new(1024)
-          bytes_read = client.read(buffer)
-          client.write(buffer[0, bytes_read])
-          client.flush
-          client.close
-        rescue IO::Error
-          # Socket closed
-        end
+        client = server.accept
+        buffer = Bytes.new(1024)
+        bytes_read = client.read(buffer)
+        client.write(buffer[0, bytes_read])
+        client.flush
+        client.close
+      rescue IO::Error
+        # Socket closed
       end
 
       socket = network.socket.new("127.0.0.1", 8080)
@@ -52,15 +50,13 @@ describe "Concurrency" do
       # Server accepts and counts transfers
       spawn do
         3.times do
-          begin
-            client = server.accept
-            buffer = Bytes.new(1024)
-            client.read(buffer)
-            mutex.synchronize { transfer_count += 1 }
-            client.close
-          rescue IO::Error
-            break
-          end
+          client = server.accept
+          buffer = Bytes.new(1024)
+          client.read(buffer)
+          mutex.synchronize { transfer_count += 1 }
+          client.close
+        rescue IO::Error
+          break
         end
       end
 
@@ -104,14 +100,12 @@ describe "Concurrency" do
       # Server accepts and immediately closes
       spawn do
         20.times do
-          begin
-            client = server.accept
-            mutex.synchronize { successful_cycles += 1 }
-            client.close
-          rescue ex : IO::Error
-            # Server closed
-            break
-          end
+          client = server.accept
+          mutex.synchronize { successful_cycles += 1 }
+          client.close
+        rescue IO::Error
+          # Server closed
+          break
         end
         done.send(nil)
       end

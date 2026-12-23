@@ -124,13 +124,11 @@ benchmark_operation("tcp.server.new(host, port) + close", providers) do |config|
     # Avoid exhausting the in-memory gateway ephemeral port range.
     server_port = 20_000
     loop do
-      begin
-        server = config.tcp.server.new("127.0.0.1", server_port)
-        server.close
-        break
-      rescue IO::Error
-        server_port += 1
-      end
+      server = config.tcp.server.new("127.0.0.1", server_port)
+      server.close
+      break
+    rescue IO::Error
+      server_port += 1
     end
   end
 end
@@ -142,29 +140,25 @@ connect_providers.each_with_index do |config, index|
   server_port = 20_100 + index
 
   loop do
-    begin
-      server = config.tcp.server.new("127.0.0.1", server_port)
-      bound_port = server.local_address.port
-      servers[config.name] = {server, bound_port}
+    server = config.tcp.server.new("127.0.0.1", server_port)
+    bound_port = server.local_address.port
+    servers[config.name] = {server, bound_port}
 
-      # Spawn accept loop for this server
-      spawn do
-        loop do
-          begin
-            client = server.accept
-            client.close
-          rescue IO::Error
-            break # Server closed
-          rescue Channel::ClosedError
-            break
-          end
-        end
+    # Spawn accept loop for this server
+    spawn do
+      loop do
+        client = server.accept
+        client.close
+      rescue IO::Error
+        break # Server closed
+      rescue Channel::ClosedError
+        break
       end
-
-      break
-    rescue IO::Error
-      server_port += connect_providers.size
     end
+
+    break
+  rescue IO::Error
+    server_port += connect_providers.size
   end
 end
 
@@ -192,13 +186,11 @@ benchmark_operation("udp.socket.new(host, port) + close", providers) do |config|
   else
     port = 21_000
     loop do
-      begin
-        socket = config.udp.socket.new("127.0.0.1", port)
-        socket.close
-        break
-      rescue IO::Error
-        port += 1
-      end
+      socket = config.udp.socket.new("127.0.0.1", port)
+      socket.close
+      break
+    rescue IO::Error
+      port += 1
     end
   end
 end
@@ -214,21 +206,17 @@ benchmark_operation("udp send+receive small (1 KB)", providers) do |config|
     # Avoid exhausting the in-memory gateway ephemeral port range.
     base_port = 22_000
     loop do
-      begin
-        server.bind("127.0.0.1", base_port)
-        break
-      rescue IO::Error
-        base_port += 2
-      end
+      server.bind("127.0.0.1", base_port)
+      break
+    rescue IO::Error
+      base_port += 2
     end
 
     loop do
-      begin
-        client.bind("127.0.0.1", base_port + 1)
-        break
-      rescue IO::Error
-        base_port += 2
-      end
+      client.bind("127.0.0.1", base_port + 1)
+      break
+    rescue IO::Error
+      base_port += 2
     end
   end
 

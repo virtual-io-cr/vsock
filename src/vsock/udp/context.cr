@@ -52,11 +52,11 @@ module VSock::UDP
       # Shadow ::UDPSocket
       module UDPSocket
         def self.new(family : ::Socket::Family = ::Socket::Family::INET)
-          {{@type}}.udp.socket.new(family)
+          {{ @type }}.udp.socket.new(family)
         end
 
         def self.open(family : ::Socket::Family = ::Socket::Family::INET, &block : VSock::UDP::Socket ->)
-          {{@type}}.udp.socket.open(family, &block)
+          {{ @type }}.udp.socket.open(family, &block)
         end
       end
     end

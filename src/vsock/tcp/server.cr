@@ -32,10 +32,10 @@ module VSock::TCP
 
     # Non-blocking accept
     def accept? : Socket?
-      return nil if @closed.get(:acquire)
+      return if @closed.get(:acquire)
       listener = @listener || raise ::Socket::Error.new("Not listening")
       client_io = @provider.accept?(listener)
-      return nil unless client_io
+      return unless client_io
       wrap_accepted(client_io)
     end
 
@@ -99,8 +99,6 @@ module VSock::TCP
                       linked.remote_addr
                     elsif client_io.responds_to?(:remote_addr)
                       client_io.remote_addr
-                    else
-                      nil
                     end
 
       Socket.new(@provider, client_io, local_addr, remote_addr || ::Socket::IPAddress.new("0.0.0.0", 0))

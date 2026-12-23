@@ -89,12 +89,10 @@ describe "Production Hardening" do
 
       err_ch = Channel(Exception?).new
       spawn do
-        begin
-          buf.write("5678".to_slice)
-          err_ch.send(nil)
-        rescue ex : IO::Error
-          err_ch.send(ex)
-        end
+        buf.write("5678".to_slice)
+        err_ch.send(nil)
+      rescue ex : IO::Error
+        err_ch.send(ex)
       end
 
       Fiber.yield
@@ -132,12 +130,10 @@ describe "Production Hardening" do
       port.should be > 0
 
       spawn do
-        begin
-          client = server.accept
-          sleep 200.milliseconds
-          client.close
-        rescue IO::Error
-        end
+        client = server.accept
+        sleep 200.milliseconds
+        client.close
+      rescue IO::Error
       end
 
       sock = network.socket.new("127.0.0.1", port)
@@ -323,10 +319,8 @@ describe "Production Hardening" do
       # Only the second IP is listening
       server = network.server.new("192.0.2.2", 8080)
       spawn do
-        begin
-          server.accept.close
-        rescue IO::Error
-        end
+        server.accept.close
+      rescue IO::Error
       end
 
       sock = network.socket.new("multi.example.com", 8080)

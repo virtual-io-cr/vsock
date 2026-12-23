@@ -52,20 +52,20 @@ module VSock::TCP
       # Shadow ::TCPSocket
       module TCPSocket
         def self.new(family : ::Socket::Family = ::Socket::Family::INET)
-          {{@type}}.tcp.socket.new(family)
+          {{ @type }}.tcp.socket.new(family)
         end
 
         def self.new(host : String, port : Int32,
                      dns_timeout : Time::Span? = nil,
                      connect_timeout : Time::Span? = nil)
-          {{@type}}.tcp.socket.new(host, port, dns_timeout, connect_timeout)
+          {{ @type }}.tcp.socket.new(host, port, dns_timeout, connect_timeout)
         end
 
         def self.open(host : String, port : Int32,
                       dns_timeout : Time::Span? = nil,
                       connect_timeout : Time::Span? = nil,
                       &block : VSock::TCP::Socket ->)
-          {{@type}}.tcp.socket.open(host, port, dns_timeout, connect_timeout, &block)
+          {{ @type }}.tcp.socket.open(host, port, dns_timeout, connect_timeout, &block)
         end
       end
 
@@ -75,17 +75,17 @@ module VSock::TCP
                      backlog : Int32 = ::Socket::SOMAXCONN,
                      dns_timeout : Time::Span? = nil,
                      reuse_port : Bool = false)
-          {{@type}}.tcp.server.new(host, port, backlog, dns_timeout, reuse_port)
+          {{ @type }}.tcp.server.new(host, port, backlog, dns_timeout, reuse_port)
         end
 
         def self.new(port : Int32,
                      backlog : Int32 = ::Socket::SOMAXCONN,
                      reuse_port : Bool = false)
-          {{@type}}.tcp.server.new(port, backlog, reuse_port)
+          {{ @type }}.tcp.server.new(port, backlog, reuse_port)
         end
 
         def self.new(family : ::Socket::Family = ::Socket::Family::INET)
-          {{@type}}.tcp.server.new(family)
+          {{ @type }}.tcp.server.new(family)
         end
 
         def self.open(host : String, port : Int32,
@@ -93,14 +93,14 @@ module VSock::TCP
                       dns_timeout : Time::Span? = nil,
                       reuse_port : Bool = false,
                       &block : VSock::TCP::Server ->)
-          {{@type}}.tcp.server.open(host, port, backlog, dns_timeout, reuse_port, &block)
+          {{ @type }}.tcp.server.open(host, port, backlog, dns_timeout, reuse_port, &block)
         end
 
         def self.open(port : Int32,
                       backlog : Int32 = ::Socket::SOMAXCONN,
                       reuse_port : Bool = false,
                       &block : VSock::TCP::Server ->)
-          {{@type}}.tcp.server.open(port, backlog, reuse_port, &block)
+          {{ @type }}.tcp.server.open(port, backlog, reuse_port, &block)
         end
       end
     end

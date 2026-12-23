@@ -56,7 +56,7 @@ module VSock::Memory
       end
 
       def accept? : LinkedSocket?
-        return nil if @closed.get(:acquire)
+        return if @closed.get(:acquire)
         select
         when sock = @pending.receive?
           sock
@@ -204,7 +204,7 @@ module VSock::Memory
       end
 
       def accept? : LinkedSocket?
-        return nil if @closed.get(:acquire)
+        return if @closed.get(:acquire)
         select
         when sock = @pending.receive?
           sock
