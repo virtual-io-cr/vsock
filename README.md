@@ -1,21 +1,23 @@
 # VSock - Virtual Socket abstraction for Crystal
 
-A flexible, pluggable socket provider abstraction for Crystal.
+[![CI](https://github.com/virtual-io-cr/vsock/actions/workflows/ci.yml/badge.svg)](https://github.com/virtual-io-cr/vsock/actions/workflows/ci.yml)
+
+A flexible, pluggable, sandbox-hardened socket provider abstraction for Crystal.
 
 VSock lets you swap the implementation behind TCP/UDP/Unix socket operations without changing call sites. This is useful for:
 
 - **Testing** network code with an in-memory provider (no real I/O)
-- **Sandboxing** with allow/block rules
-- **Observability and simulation** via composable middleware (logging, latency)
+- **Sandboxing** with DNS, CIDR, IPv4-mapped IPv6, port, and Unix path allow/block rules
+- **Observability and simulation** via composable middleware (logging, latency, custom DNS)
 
 ## Features
 
 - **Category-Based Design**: Separate TCP, UDP, and Unix socket subsystems
-- **Multiple Providers**: System (real sockets) and Memory (in-memory mock network)
-- **Composable Middleware**: Filtering, Logging, Latency, Custom DNS resolver
-- **Context Mixin**: Transparent replacement of Crystal's socket types
-- **Test-Friendly**: Deterministic network behavior without touching the OS
-- **API Parity**: Virtual types match Crystal's socket APIs exactly
+- **Multiple Providers**: System (real sockets) and Memory (in-memory virtual network with bounded ring buffers, backpressure, half-close, and timeouts)
+- **Sandbox-Hardened Filtering**: Canonical IP + CIDR matching (unwraps `::ffff:0:0/96`), `block_private_networks!`, pre-DNS `resolve` filtering, `bind`/`connect`/`send` enforcement, and canonicalized Unix path allowlists
+- **High-Performance Concurrency**: Built with lock-free-fast-path `Atomic` ring buffers, per-protocol `Sync::RWLock` routing tables, and `Channel` wakeups (zero `Mutex`)
+- **Fiber-Local Context Mixin**: Transparent replacement of Crystal's socket types with `with_tcp`/`with_udp`/`with_unix` fiber-local scoping
+- **API Parity**: Virtual types match Crystal's socket APIs
 
 ## Installation
 
@@ -24,7 +26,7 @@ VSock lets you swap the implementation behind TCP/UDP/Unix socket operations wit
    ```yaml
    dependencies:
      vsock:
-       github: Sequins-dev/crystal-vsock
+       github: virtual-io-cr/vsock
    ```
 
 2. Run `shards install`
