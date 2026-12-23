@@ -6,12 +6,12 @@ module VSock::Middleware
   # so filtering rules cannot be bypassed using mapped notation.
   struct CanonicalIP
     getter bytes : StaticArray(UInt8, 16)
-    getter is_v4 : Bool
+    getter? v4 : Bool
 
-    def initialize(@bytes : StaticArray(UInt8, 16), @is_v4 : Bool)
+    def initialize(@bytes : StaticArray(UInt8, 16), @v4 : Bool)
     end
 
-    def_equals_and_hash @bytes, @is_v4
+    def_equals_and_hash @bytes, @v4
 
     def self.from_v4(fields : UInt8[4]) : CanonicalIP
       bytes = StaticArray(UInt8, 16).new(0_u8)
@@ -22,11 +22,17 @@ module VSock::Middleware
       CanonicalIP.new(bytes, true)
     end
 
-    def self.parse?(host : String) : CanonicalIP?
+    def self.ipv4_mapped_v6?(v6 : UInt16[8]) : Bool
+      (0..4).all? { |i| v6[i] == 0_u16 } && v6[5] == 0xffff_u16
+    end
+
+    def self.strip_brackets(host : String) : String
       clean = host.strip
-      if clean.starts_with?('[') && clean.ends_with?(']')
-        clean = clean[1...-1]
-      end
+      clean.starts_with?('[') && clean.ends_with?(']') ? clean[1...-1] : clean
+    end
+
+    def self.parse?(host : String) : CanonicalIP?
+      clean = strip_brackets(host)
       if zone_idx = clean.index('%')
         clean = clean[0...zone_idx]
       end
@@ -36,26 +42,29 @@ module VSock::Middleware
       end
 
       if v6 = ::Socket::IPAddress.parse_v6_fields?(clean)
-        # Unwrap IPv4-mapped IPv6 (::ffff:a.b.c.d -> a.b.c.d)
-        if v6[0] == 0_u16 && v6[1] == 0_u16 && v6[2] == 0_u16 &&
-           v6[3] == 0_u16 && v6[4] == 0_u16 && v6[5] == 0xffff_u16
-          v4_fields = StaticArray(UInt8, 4).new(0_u8)
-          v4_fields[0] = (v6[6] >> 8).to_u8
-          v4_fields[1] = (v6[6] & 0xff_u16).to_u8
-          v4_fields[2] = (v6[7] >> 8).to_u8
-          v4_fields[3] = (v6[7] & 0xff_u16).to_u8
-          return from_v4(v4_fields)
-        end
-
-        bytes = StaticArray(UInt8, 16).new(0_u8)
-        8.times do |i|
-          bytes[i * 2] = (v6[i] >> 8).to_u8
-          bytes[i * 2 + 1] = (v6[i] & 0xff_u16).to_u8
-        end
-        return CanonicalIP.new(bytes, false)
+        return from_v6(v6)
       end
 
       nil
+    end
+
+    private def self.from_v6(v6 : UInt16[8]) : CanonicalIP
+      # Unwrap IPv4-mapped IPv6 (::ffff:a.b.c.d -> a.b.c.d)
+      if ipv4_mapped_v6?(v6)
+        v4_fields = StaticArray(UInt8, 4).new(0_u8)
+        v4_fields[0] = (v6[6] >> 8).to_u8
+        v4_fields[1] = (v6[6] & 0xff_u16).to_u8
+        v4_fields[2] = (v6[7] >> 8).to_u8
+        v4_fields[3] = (v6[7] & 0xff_u16).to_u8
+        return from_v4(v4_fields)
+      end
+
+      bytes = StaticArray(UInt8, 16).new(0_u8)
+      8.times do |i|
+        bytes[i * 2] = (v6[i] >> 8).to_u8
+        bytes[i * 2 + 1] = (v6[i] & 0xff_u16).to_u8
+      end
+      CanonicalIP.new(bytes, false)
     end
   end
 
@@ -70,45 +79,40 @@ module VSock::Middleware
     def self.parse?(spec : String) : CIDR?
       clean = spec.strip
       if slash_idx = clean.index('/')
-        ip_part = clean[0...slash_idx]
-        prefix_part = clean[(slash_idx + 1)..]
-        prefix = prefix_part.to_i?
-        return nil unless prefix && prefix >= 0
-
-        # Check if ip_part was IPv4-mapped IPv6 before unwrapping
-        is_v4_mapped = false
-        stripped = ip_part.strip
-        if stripped.starts_with?('[') && stripped.ends_with?(']')
-          stripped = stripped[1...-1]
-        end
-        if v6 = ::Socket::IPAddress.parse_v6_fields?(stripped)
-          if v6[0] == 0_u16 && v6[1] == 0_u16 && v6[2] == 0_u16 &&
-             v6[3] == 0_u16 && v6[4] == 0_u16 && v6[5] == 0xffff_u16
-            is_v4_mapped = true
-          end
-        end
-
-        ip = CanonicalIP.parse?(ip_part)
-        return nil unless ip
-
-        if is_v4_mapped
-          return nil if prefix > 128
-          adjusted = prefix >= 96 ? prefix - 96 : 0
-          return CIDR.new(ip, adjusted)
-        end
-
-        max_prefix = ip.is_v4 ? 32 : 128
-        return nil if prefix > max_prefix
-        CIDR.new(ip, prefix)
+        parse_with_prefix?(clean[0...slash_idx], clean[(slash_idx + 1)..])
       else
         ip = CanonicalIP.parse?(clean)
         return nil unless ip
-        CIDR.new(ip, ip.is_v4 ? 32 : 128)
+        CIDR.new(ip, ip.v4? ? 32 : 128)
       end
     end
 
+    private def self.parse_with_prefix?(ip_part : String, prefix_part : String) : CIDR?
+      prefix = prefix_part.to_i?
+      return nil unless prefix && prefix >= 0
+
+      ip = CanonicalIP.parse?(ip_part)
+      return nil unless ip
+
+      if ipv4_mapped_literal?(ip_part)
+        return nil if prefix > 128
+        adjusted = prefix >= 96 ? prefix - 96 : 0
+        return CIDR.new(ip, adjusted)
+      end
+
+      max_prefix = ip.v4? ? 32 : 128
+      return nil if prefix > max_prefix
+      CIDR.new(ip, prefix)
+    end
+
+    private def self.ipv4_mapped_literal?(ip_part : String) : Bool
+      stripped = CanonicalIP.strip_brackets(ip_part)
+      v6 = ::Socket::IPAddress.parse_v6_fields?(stripped)
+      v6 ? CanonicalIP.ipv4_mapped_v6?(v6) : false
+    end
+
     def matches?(ip : CanonicalIP) : Bool
-      return false unless @network.is_v4 == ip.is_v4
+      return false unless @network.v4? == ip.v4?
 
       full_bytes = @prefix_len // 8
       rem_bits = @prefix_len % 8
@@ -223,7 +227,7 @@ module VSock::Middleware
     # Only allow connections to exact Unix socket paths
     def allow_only_paths(*paths : String) : self
       canon_set = Set(String).new
-      paths.each { |p| canon_set << canonicalize_path(p) }
+      paths.each { |path| canon_set << canonicalize_path(path) }
       @rules_lock.write do
         @allowed_paths = canon_set
       end
@@ -232,8 +236,8 @@ module VSock::Middleware
 
     # Only allow Unix socket paths under one of the specified directory prefixes
     def allow_only_path_prefixes(*prefixes : String) : self
-      canon_prefixes = prefixes.map do |p|
-        canon = canonicalize_path(p)
+      canon_prefixes = prefixes.map do |prefix|
+        canon = canonicalize_path(prefix)
         canon.size > 1 ? canon.rstrip('/') : canon
       end
       @rules_lock.write do
@@ -281,25 +285,13 @@ module VSock::Middleware
 
         addresses.each do |addr|
           ip = CanonicalIP.parse?(addr.address)
-          unless ip
-            allowed << addr
+          if ip && (denied = check_resolved_ip_unlocked(ip, addr.address, hostname_explicitly_allowed))
+            last_denied = denied
             next
-          end
-
-          if @blocked_cidrs.any?(&.matches?(ip))
-            last_denied = ConnectionDenied.new("Host blocked: #{addr.address}")
-            next
-          end
-
-          if @allowlist_active && !hostname_explicitly_allowed
-            unless @allowed_cidrs.any?(&.matches?(ip)) || @resolved_allowed_ips.includes?(ip)
-              last_denied = ConnectionDenied.new("Host not in allowlist: #{addr.address}")
-              next
-            end
           end
 
           allowed << addr
-          ips_to_cache << ip if hostname_explicitly_allowed
+          ips_to_cache << ip if ip && hostname_explicitly_allowed
         end
       end
 
@@ -307,13 +299,33 @@ module VSock::Middleware
         raise last_denied || ConnectionDenied.new("Host blocked: #{hostname}")
       end
 
-      if hostname_explicitly_allowed && !ips_to_cache.empty?
-        @rules_lock.write do
-          ips_to_cache.each { |ip| @resolved_allowed_ips << ip }
+      cache_resolved_ips(ips_to_cache) if hostname_explicitly_allowed
+      allowed
+    end
+
+    private def check_resolved_ip_unlocked(
+      ip : CanonicalIP,
+      addr_str : String,
+      hostname_explicitly_allowed : Bool,
+    ) : ConnectionDenied?
+      if @blocked_cidrs.any?(&.matches?(ip))
+        return ConnectionDenied.new("Host blocked: #{addr_str}")
+      end
+
+      if @allowlist_active && !hostname_explicitly_allowed
+        unless @allowed_cidrs.any?(&.matches?(ip)) || @resolved_allowed_ips.includes?(ip)
+          return ConnectionDenied.new("Host not in allowlist: #{addr_str}")
         end
       end
 
-      allowed
+      nil
+    end
+
+    private def cache_resolved_ips(ips : Array(CanonicalIP)) : Nil
+      return if ips.empty?
+      @rules_lock.write do
+        ips.each { |ip| @resolved_allowed_ips << ip }
+      end
     end
 
     # Check if host (IP or hostname) is allowed, raises ConnectionDenied if blocked

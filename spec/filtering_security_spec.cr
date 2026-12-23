@@ -23,8 +23,8 @@ describe "Filtering Security Hardening" do
     it "blocks disallowed hostnames BEFORE delegating to upstream DNS (TCP)" do
       gateway = VSock::Memory::Gateway.new
       counter = CountingTCPProvider.new(VSock::TCP::Providers::Memory.new(gateway))
-      provider = VSock::TCP::Providers::Filtering.new(counter) do |f|
-        f.block_host("evil.example.com")
+      provider = VSock::TCP::Providers::Filtering.new(counter) do |rules|
+        rules.block_host("evil.example.com")
       end
 
       expect_raises(VSock::Middleware::ConnectionDenied, /Host blocked/) do
@@ -37,8 +37,8 @@ describe "Filtering Security Hardening" do
     it "blocks non-allowlisted hostnames BEFORE delegating to upstream DNS (TCP & UDP)" do
       gateway = VSock::Memory::Gateway.new
       tcp_counter = CountingTCPProvider.new(VSock::TCP::Providers::Memory.new(gateway))
-      tcp_filter = VSock::TCP::Providers::Filtering.new(tcp_counter) do |f|
-        f.allow_only_hosts("api.example.com")
+      tcp_filter = VSock::TCP::Providers::Filtering.new(tcp_counter) do |rules|
+        rules.allow_only_hosts("api.example.com")
       end
 
       expect_raises(VSock::Middleware::ConnectionDenied, /Host not in allowlist/) do
@@ -47,8 +47,8 @@ describe "Filtering Security Hardening" do
       tcp_counter.resolve_calls.should eq(0)
 
       udp_counter = CountingUDPProvider.new(VSock::UDP::Providers::Memory.new(gateway))
-      udp_filter = VSock::UDP::Providers::Filtering.new(udp_counter) do |f|
-        f.allow_only_hosts("api.example.com")
+      udp_filter = VSock::UDP::Providers::Filtering.new(udp_counter) do |rules|
+        rules.allow_only_hosts("api.example.com")
       end
 
       expect_raises(VSock::Middleware::ConnectionDenied, /Host not in allowlist/) do
@@ -60,11 +60,11 @@ describe "Filtering Security Hardening" do
     it "allows allowlisted hostname to resolve and connect while blocking unapproved direct IPs" do
       gateway = VSock::Memory::Gateway.new
       base = VSock::TCP::Providers::Memory.new(gateway)
-      resolver = VSock::TCP::Providers::CustomResolver.new(base) do |r|
-        r.map_host("api.example.com", "203.0.113.10")
+      resolver = VSock::TCP::Providers::CustomResolver.new(base) do |res|
+        res.map_host("api.example.com", "203.0.113.10")
       end
-      filter = VSock::TCP::Providers::Filtering.new(resolver) do |f|
-        f.allow_only_hosts("API.EXAMPLE.COM.")
+      filter = VSock::TCP::Providers::Filtering.new(resolver) do |rules|
+        rules.allow_only_hosts("API.EXAMPLE.COM.")
       end
 
       # Start mock server on unfiltered base
@@ -92,13 +92,13 @@ describe "Filtering Security Hardening" do
     it "prevents DNS rebinding to private networks even for allowlisted hostnames" do
       gateway = VSock::Memory::Gateway.new
       base = VSock::TCP::Providers::Memory.new(gateway)
-      resolver = VSock::TCP::Providers::CustomResolver.new(base) do |r|
-        r.map_host("rebind.example.com", "169.254.169.254")
-        r.map_host("rebind6.example.com", "::ffff:127.0.0.1")
+      resolver = VSock::TCP::Providers::CustomResolver.new(base) do |res|
+        res.map_host("rebind.example.com", "169.254.169.254")
+        res.map_host("rebind6.example.com", "::ffff:127.0.0.1")
       end
-      filter = VSock::TCP::Providers::Filtering.new(resolver) do |f|
-        f.allow_only_hosts("rebind.example.com", "rebind6.example.com")
-        f.block_private_networks!
+      filter = VSock::TCP::Providers::Filtering.new(resolver) do |rules|
+        rules.allow_only_hosts("rebind.example.com", "rebind6.example.com")
+        rules.block_private_networks!
       end
 
       expect_raises(VSock::Middleware::ConnectionDenied, /Host blocked/) do
@@ -114,8 +114,8 @@ describe "Filtering Security Hardening" do
   describe "Canonical IP, IPv4-mapped IPv6, and CIDR matching" do
     it "unwraps IPv4-mapped IPv6 addresses before checking rules" do
       base = VSock::TCP::Providers::Memory.new
-      filter = VSock::TCP::Providers::Filtering.new(base) do |f|
-        f.block_host("127.0.0.0/8")
+      filter = VSock::TCP::Providers::Filtering.new(base) do |rules|
+        rules.block_host("127.0.0.0/8")
       end
 
       expect_raises(VSock::Middleware::ConnectionDenied, /Host blocked/) do
@@ -129,9 +129,9 @@ describe "Filtering Security Hardening" do
 
     it "supports CIDR ranges for IPv4 and IPv6 in block_host and allow_only_hosts" do
       base = VSock::TCP::Providers::Memory.new
-      filter = VSock::TCP::Providers::Filtering.new(base) do |f|
-        f.allow_only_hosts("203.0.113.0/24", "2001:db8::/32")
-        f.block_host("203.0.113.128/25")
+      filter = VSock::TCP::Providers::Filtering.new(base) do |rules|
+        rules.allow_only_hosts("203.0.113.0/24", "2001:db8::/32")
+        rules.block_host("203.0.113.128/25")
       end
 
       filter.resolve("203.0.113.5").first.address.should eq("203.0.113.5")
@@ -148,8 +148,8 @@ describe "Filtering Security Hardening" do
 
     it "blocks all private, loopback, link-local, and metadata ranges with block_private_networks!" do
       base = VSock::TCP::Providers::Memory.new
-      filter = VSock::TCP::Providers::Filtering.new(base) do |f|
-        f.block_private_networks!
+      filter = VSock::TCP::Providers::Filtering.new(base) do |rules|
+        rules.block_private_networks!
       end
 
       blocked_ips = [
@@ -182,8 +182,8 @@ describe "Filtering Security Hardening" do
   describe "bind, create, multicast, and broadcast filtering" do
     it "enforces host rules on TCP::Providers::Filtering#bind" do
       base = VSock::TCP::Providers::Memory.new
-      filter = VSock::TCP::Providers::Filtering.new(base) do |f|
-        f.block_host("0.0.0.0")
+      filter = VSock::TCP::Providers::Filtering.new(base) do |rules|
+        rules.block_host("0.0.0.0")
       end
       network = VSock::TCP::Network.new(filter)
 
@@ -194,8 +194,8 @@ describe "Filtering Security Hardening" do
 
     it "enforces host rules on UDP::Providers::Filtering#create" do
       base = VSock::UDP::Providers::Memory.new
-      filter = VSock::UDP::Providers::Filtering.new(base) do |f|
-        f.allow_only_hosts("127.0.0.1")
+      filter = VSock::UDP::Providers::Filtering.new(base) do |rules|
+        rules.allow_only_hosts("127.0.0.1")
       end
       network = VSock::UDP::Network.new(filter)
 
@@ -208,8 +208,8 @@ describe "Filtering Security Hardening" do
 
     it "gates UDP join_group and broadcast= when blocked by filtering" do
       base = VSock::UDP::Providers::Memory.new
-      filter = VSock::UDP::Providers::Filtering.new(base) do |f|
-        f.block_private_networks!
+      filter = VSock::UDP::Providers::Filtering.new(base) do |rules|
+        rules.block_private_networks!
       end
       network = VSock::UDP::Network.new(filter)
 
@@ -228,9 +228,9 @@ describe "Filtering Security Hardening" do
     it "canonicalizes path traversal in block_path and allow_only_path_prefixes" do
       gateway = VSock::Memory::Gateway.new
       base = VSock::Unix::Providers::Memory.new(gateway)
-      filter = VSock::Unix::Providers::Filtering.new(base) do |f|
-        f.allow_only_path_prefixes("/tmp/vsock_allowed")
-        f.block_path("/tmp/vsock_allowed/secret.sock")
+      filter = VSock::Unix::Providers::Filtering.new(base) do |rules|
+        rules.allow_only_path_prefixes("/tmp/vsock_allowed")
+        rules.block_path("/tmp/vsock_allowed/secret.sock")
       end
       network = VSock::Unix::Network.new(filter)
 
@@ -256,8 +256,8 @@ describe "Filtering Security Hardening" do
 
     it "supports exact allow_only_paths" do
       base = VSock::Unix::Providers::Memory.new
-      filter = VSock::Unix::Providers::Filtering.new(base) do |f|
-        f.allow_only_paths("/tmp/only_this.sock")
+      filter = VSock::Unix::Providers::Filtering.new(base) do |rules|
+        rules.allow_only_paths("/tmp/only_this.sock")
       end
       network = VSock::Unix::Network.new(filter)
 
@@ -271,8 +271,8 @@ describe "Filtering Security Hardening" do
 
     it "intercepts Unix::Socket#send through Unix::Providers::Filtering" do
       base = VSock::Unix::Providers::Memory.new
-      filter = VSock::Unix::Providers::Filtering.new(base) do |f|
-        f.block_path("/tmp/blocked_dgram.sock")
+      filter = VSock::Unix::Providers::Filtering.new(base) do |rules|
+        rules.block_path("/tmp/blocked_dgram.sock")
       end
       network = VSock::Unix::Network.new(filter)
 

@@ -311,8 +311,8 @@ describe "Production Hardening" do
     it "iterates resolved addresses on TCP connect failure" do
       gateway = VSock::Memory::Gateway.new
       base = VSock::TCP::Providers::Memory.new(gateway)
-      resolver = VSock::TCP::Providers::CustomResolver.new(base) do |r|
-        r.map_host(
+      resolver = VSock::TCP::Providers::CustomResolver.new(base) do |res|
+        res.map_host(
           "multi.example.com",
           ::Socket::IPAddress.new("192.0.2.1", 0),
           ::Socket::IPAddress.new("192.0.2.2", 0),
