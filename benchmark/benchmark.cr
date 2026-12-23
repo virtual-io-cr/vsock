@@ -51,11 +51,11 @@ providers = [
     "Memory+Filtering",
     VSock::TCP::Network.new(
       VSock::TCP::Providers::Filtering.new(tcp_memory_provider) do |filter|
-        filter.block_host("192.0.2.1")
+        filter.block_host("198.51.100.1")
       end
     ),
     VSock::UDP::Network.new(
-      VSock::UDP::Providers::Filtering.new(udp_memory_provider).tap(&.block_host("192.0.2.1"))
+      VSock::UDP::Providers::Filtering.new(udp_memory_provider).tap(&.block_host("198.51.100.1"))
     )
   ),
   ProviderConfig.new(
