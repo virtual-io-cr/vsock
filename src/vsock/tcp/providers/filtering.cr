@@ -2,7 +2,7 @@ require "../../middleware/filtering"
 
 module VSock::TCP::Providers
   # Filtering middleware for TCP connections.
-  # Blocks connections based on host/port rules.
+  # Enforces hostname/IP/CIDR/port rules on resolve, connect, and bind.
   class Filtering < DelegatingProvider
     include Middleware::FilteringRules
 
@@ -15,6 +15,11 @@ module VSock::TCP::Providers
       yield self
     end
 
+    def resolve(hostname : String) : Array(::Socket::IPAddress)
+      check_resolve_hostname!(hostname)
+      filter_resolved_addresses!(hostname, super)
+    end
+
     def connect(addr : ::Socket::IPAddress, timeout : Time::Span?) : IO
       check_host!(addr.address)
       check_port!(addr.port)
@@ -22,6 +27,7 @@ module VSock::TCP::Providers
     end
 
     def bind(addr : ::Socket::IPAddress, backlog : Int32, reuse_port : Bool) : IO
+      check_host!(addr.address)
       check_port!(addr.port)
       super
     end

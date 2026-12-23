@@ -23,5 +23,16 @@ module VSock::UDP
 
     # DNS resolution
     abstract def resolve(hostname : String) : Array(::Socket::IPAddress)
+
+    # Join a multicast group (can be intercepted by filtering middleware)
+    def join_group(socket : IO?, address : ::Socket::IPAddress) : Nil
+      socket.as?(::UDPSocket).try(&.join_group(address))
+    end
+
+    # Enable or disable broadcast (can be intercepted by filtering middleware)
+    def set_broadcast(socket : IO?, val : Bool) : Bool
+      socket.as?(::UDPSocket).try(&.broadcast=(val))
+      val
+    end
   end
 end

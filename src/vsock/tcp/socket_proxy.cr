@@ -13,17 +13,33 @@ module VSock::TCP
     end
 
     # TCPSocket.new(host, port, ...) - convenience: resolve + connect
+    # Iterates through all resolved addresses on connect failure, raising the last error if all fail.
     def new(host : String, port : Int32,
             dns_timeout : Time::Span? = nil,
             connect_timeout : Time::Span? = nil) : Socket
       addresses = @provider.resolve(host)
       raise ::Socket::Error.new("Could not resolve #{host}") if addresses.empty?
 
-      # Use first resolved address
-      resolved = addresses.first
-      addr = ::Socket::IPAddress.new(resolved.address, port)
+      last_error : Exception? = nil
+      io : IO? = nil
+      connected_addr : ::Socket::IPAddress? = nil
 
-      io = @provider.connect(addr, connect_timeout)
+      addresses.each do |resolved|
+        addr = ::Socket::IPAddress.new(resolved.address, port)
+        begin
+          io = @provider.connect(addr, connect_timeout)
+          connected_addr = addr
+          break
+        rescue ex : Middleware::ConnectionDenied
+          raise ex
+        rescue ex
+          last_error = ex
+        end
+      end
+
+      if io.nil? || connected_addr.nil?
+        raise last_error || ::Socket::Error.new("Could not connect to #{host}:#{port}")
+      end
 
       # Determine local address from IO if possible
       local_addr = if io.is_a?(::TCPSocket)
@@ -35,7 +51,7 @@ module VSock::TCP
       remote_addr = if io.responds_to?(:remote_addr)
                       io.remote_addr
                     else
-                      addr
+                      connected_addr
                     end
 
       Socket.new(@provider, io, local_addr, remote_addr)

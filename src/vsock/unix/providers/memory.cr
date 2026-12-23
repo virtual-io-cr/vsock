@@ -26,5 +26,13 @@ module VSock::Unix::Providers
     def accept(listener : IO) : IO
       listener.as(VSock::Memory::Gateway::VirtualUnixListener).accept
     end
+
+    def accept?(listener : IO) : IO?
+      listener.as(VSock::Memory::Gateway::VirtualUnixListener).accept?
+    end
+
+    def send(socket : IO, message : Bytes, to addr : ::Socket::UNIXAddress) : Int32
+      raise ::Socket::Error.new("DGRAM send not supported on virtual socket")
+    end
   end
 end

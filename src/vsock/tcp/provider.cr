@@ -18,6 +18,11 @@ module VSock::TCP
     # Accept connection from listener, return client IO handle
     abstract def accept(listener : IO) : IO
 
+    # Non-blocking accept from listener, return client IO handle or nil
+    def accept?(listener : IO) : IO?
+      nil
+    end
+
     # DNS resolution
     abstract def resolve(hostname : String) : Array(::Socket::IPAddress)
   end

@@ -6,7 +6,9 @@ module VSock::Memory
   class LinkedSocket < IO
     @write_buffer : SharedBuffer
     @read_buffer : SharedBuffer
-    @closed = false
+    @closed = Atomic(Bool).new(false)
+    @read_closed = Atomic(Bool).new(false)
+    @write_closed = Atomic(Bool).new(false)
     property local_addr : ::Socket::IPAddress?
     property remote_addr : ::Socket::IPAddress?
 
@@ -14,23 +16,52 @@ module VSock::Memory
     end
 
     def read(slice : Bytes) : Int32
-      raise IO::Error.new("Socket is closed") if @closed
+      raise IO::Error.new("Socket is closed") if @closed.get(:acquire)
+      return 0 if @read_closed.get(:acquire)
       @read_buffer.read(slice)
     end
 
     def write(slice : Bytes) : Nil
-      raise IO::Error.new("Socket is closed") if @closed
+      raise IO::Error.new("Socket is closed") if @closed.get(:acquire) || @write_closed.get(:acquire)
       @write_buffer.write(slice)
     end
 
-    def close : Nil
-      return if @closed
-      @closed = true
+    def close_read : Nil
+      return if @read_closed.swap(true, :acquire_release)
+      @read_buffer.close
+    end
+
+    def close_write : Nil
+      return if @write_closed.swap(true, :acquire_release)
       @write_buffer.close
     end
 
+    def close : Nil
+      return if @closed.swap(true, :acquire_release)
+      @read_closed.set(true, :release)
+      @write_closed.set(true, :release)
+      @write_buffer.close
+      @read_buffer.close
+    end
+
     def closed? : Bool
-      @closed
+      @closed.get(:acquire)
+    end
+
+    def read_timeout : Time::Span?
+      @read_buffer.read_timeout
+    end
+
+    def read_timeout=(timeout : Time::Span?) : Time::Span?
+      @read_buffer.read_timeout = timeout
+    end
+
+    def write_timeout : Time::Span?
+      @write_buffer.write_timeout
+    end
+
+    def write_timeout=(timeout : Time::Span?) : Time::Span?
+      @write_buffer.write_timeout = timeout
     end
 
     def flush : Nil
@@ -39,9 +70,9 @@ module VSock::Memory
 
     # Create a pair of cross-connected sockets.
     # Data written to socket_a is read from socket_b and vice versa.
-    def self.create_pair : {LinkedSocket, LinkedSocket}
-      a_to_b = SharedBuffer.new
-      b_to_a = SharedBuffer.new
+    def self.create_pair(buffer_capacity : Int32 = SharedBuffer::DEFAULT_CAPACITY) : {LinkedSocket, LinkedSocket}
+      a_to_b = SharedBuffer.new(buffer_capacity)
+      b_to_a = SharedBuffer.new(buffer_capacity)
       socket_a = LinkedSocket.new(write_buffer: a_to_b, read_buffer: b_to_a)
       socket_b = LinkedSocket.new(write_buffer: b_to_a, read_buffer: a_to_b)
       {socket_a, socket_b}

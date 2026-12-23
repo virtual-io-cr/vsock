@@ -6,6 +6,9 @@ module VSock::TCP
     @io : IO?
     @local_addr : ::Socket::IPAddress?
     @remote_addr : ::Socket::IPAddress?
+    @closed = Atomic(Bool).new(false)
+    @read_timeout : Time::Span? = nil
+    @write_timeout : Time::Span? = nil
 
     # Internal constructor - used by SocketProxy
     protected def initialize(@provider : Provider, @io : IO? = nil,
@@ -15,36 +18,82 @@ module VSock::TCP
 
     # Deferred connect - delegates to provider, stores returned IO
     def connect(addr : ::Socket::IPAddress, timeout : Time::Span? = nil) : Nil
+      raise IO::Error.new("Socket is closed") if @closed.get(:acquire)
       raise ::Socket::Error.new("Already connected") if @io
-      @io = @provider.connect(addr, timeout)
+      io = @provider.connect(addr, timeout)
+      apply_timeouts(io)
+      @io = io
       @remote_addr = addr
     end
 
     # --- IO Protocol Implementation ---
 
     def read(slice : Bytes) : Int32
-      io = @io
-      raise IO::Error.new("Socket is closed") if io.nil?
+      raise IO::Error.new("Socket is closed") if @closed.get(:acquire)
+      io = @io || raise IO::Error.new("Socket is closed")
       io.read(slice)
     end
 
     def write(slice : Bytes) : Nil
-      io = @io
-      raise IO::Error.new("Socket is closed") if io.nil?
+      raise IO::Error.new("Socket is closed") if @closed.get(:acquire)
+      io = @io || raise IO::Error.new("Socket is closed")
       io.write(slice)
     end
 
     def close : Nil
+      return if @closed.swap(true, :acquire_release)
       @io.try &.close
       @io = nil
     end
 
     def closed? : Bool
-      @io.nil? || (@io.try(&.closed?) || false)
+      @closed.get(:acquire) || (@io.try(&.closed?) || false)
     end
 
     def flush : Nil
       @io.try &.flush
+    end
+
+    # --- Timeouts ---
+
+    def read_timeout : Time::Span?
+      if io = @io.as?(::TCPSocket)
+        io.read_timeout
+      elsif io = @io.as?(VSock::Memory::LinkedSocket)
+        io.read_timeout
+      else
+        @read_timeout
+      end
+    end
+
+    def read_timeout=(timeout : Time::Span?) : Time::Span?
+      @read_timeout = timeout
+      if io = @io.as?(::TCPSocket)
+        io.read_timeout = timeout
+      elsif io = @io.as?(VSock::Memory::LinkedSocket)
+        io.read_timeout = timeout
+      end
+      timeout
+    end
+
+    def write_timeout : Time::Span?
+      if io = @io.as?(::TCPSocket)
+        io.write_timeout
+      elsif io = @io.as?(VSock::Memory::LinkedSocket)
+        io.write_timeout
+      else
+        @write_timeout
+      end
+    end
+
+    def write_timeout=(timeout : Time::Span?) : Time::Span?
+      @write_timeout = timeout
+      if io = @io.as?(::TCPSocket)
+        io.write_timeout = timeout
+      elsif io = @io.as?(VSock::Memory::LinkedSocket)
+        io.write_timeout = timeout
+      end
+      timeout
     end
 
     # --- Address Methods ---
@@ -174,11 +223,36 @@ module VSock::TCP
     # --- Half-close ---
 
     def close_read : Nil
-      @io.as?(::TCPSocket).try(&.close_read)
+      if io = @io.as?(::TCPSocket)
+        io.close_read
+      elsif io = @io.as?(VSock::Memory::LinkedSocket)
+        io.close_read
+      end
     end
 
     def close_write : Nil
-      @io.as?(::TCPSocket).try(&.close_write)
+      if io = @io.as?(::TCPSocket)
+        io.close_write
+      elsif io = @io.as?(VSock::Memory::LinkedSocket)
+        io.close_write
+      end
+    end
+
+    private def apply_timeouts(io : IO) : Nil
+      if rt = @read_timeout
+        if tcp = io.as?(::TCPSocket)
+          tcp.read_timeout = rt
+        elsif linked = io.as?(VSock::Memory::LinkedSocket)
+          linked.read_timeout = rt
+        end
+      end
+      if wt = @write_timeout
+        if tcp = io.as?(::TCPSocket)
+          tcp.write_timeout = wt
+        elsif linked = io.as?(VSock::Memory::LinkedSocket)
+          linked.write_timeout = wt
+        end
+      end
     end
   end
 end

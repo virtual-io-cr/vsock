@@ -20,5 +20,15 @@ module VSock::Unix
 
     # Accept connection from listener, return client IO handle
     abstract def accept(listener : IO) : IO
+
+    # Non-blocking accept from listener, return client IO handle or nil
+    def accept?(listener : IO) : IO?
+      nil
+    end
+
+    # Send DGRAM message to a Unix socket address
+    def send(socket : IO, message : Bytes, to addr : ::Socket::UNIXAddress) : Int32
+      raise ::Socket::Error.new("DGRAM send not supported on this provider")
+    end
   end
 end

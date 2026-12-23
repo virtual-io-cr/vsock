@@ -10,7 +10,7 @@ describe "TCP provider wrappers" do
       end
       network = VSock::TCP::Network.new(provider)
 
-      server = network.server.new("192.0.2.1", 8080)
+      server = VSock::TCP::Network.new(base).server.new("192.0.2.1", 8080)
       spawn {
         begin
           server.accept
@@ -79,7 +79,7 @@ describe "TCP provider wrappers" do
       server.close
 
       # But other hosts should fail
-      server2 = network.server.new("192.0.2.1", 8080)
+      server2 = VSock::TCP::Network.new(base).server.new("192.0.2.1", 8080)
       spawn {
         begin
           server2.accept
@@ -188,9 +188,9 @@ describe "TCP provider wrappers" do
         end
       }
 
-      start_time = Time.monotonic
+      start_time = Time.instant
       network.socket.new("localhost", 8080)
-      elapsed = Time.monotonic - start_time
+      elapsed = Time.instant - start_time
 
       elapsed.should be >= 50.milliseconds
 
@@ -204,9 +204,9 @@ describe "TCP provider wrappers" do
       )
       network = VSock::TCP::Network.new(provider)
 
-      start_time = Time.monotonic
+      start_time = Time.instant
       network.provider.resolve("example.com")
-      elapsed = Time.monotonic - start_time
+      elapsed = Time.instant - start_time
 
       elapsed.should be >= 30.milliseconds
     end
@@ -215,9 +215,9 @@ describe "TCP provider wrappers" do
       provider = VSock::TCP::Providers::Latency.new(VSock::TCP::Providers::Memory.new(VSock::Memory::Gateway.new))
       network = VSock::TCP::Network.new(provider)
 
-      start_time = Time.monotonic
+      start_time = Time.instant
       network.provider.resolve("example.com")
-      elapsed = Time.monotonic - start_time
+      elapsed = Time.instant - start_time
 
       elapsed.should be < 10.milliseconds
     end
@@ -293,8 +293,10 @@ describe "TCP provider wrappers" do
     end
 
     it "applies wrappers in correct order" do
+      gateway = VSock::Memory::Gateway.new
+      base = VSock::TCP::Providers::Memory.new(gateway)
       provider = VSock::TCP::Providers::Filtering.new(
-        VSock::TCP::Providers::CustomResolver.new(VSock::TCP::Providers::Memory.new(VSock::Memory::Gateway.new)) do |resolver|
+        VSock::TCP::Providers::CustomResolver.new(base) do |resolver|
           resolver.map_host("blocked.local", "10.0.0.1")
         end
       ) do |filter|
@@ -303,7 +305,7 @@ describe "TCP provider wrappers" do
       end
       network = VSock::TCP::Network.new(provider)
 
-      server = network.server.new("10.0.0.1", 8080)
+      server = VSock::TCP::Network.new(base).server.new("10.0.0.1", 8080)
       spawn {
         begin
           server.accept

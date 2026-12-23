@@ -22,5 +22,13 @@ module VSock::UDP::Providers
     def resolve(hostname : String) : Array(::Socket::IPAddress)
       @inner.resolve(hostname)
     end
+
+    def join_group(socket : IO?, address : ::Socket::IPAddress) : Nil
+      @inner.join_group(socket, address)
+    end
+
+    def set_broadcast(socket : IO?, val : Bool) : Bool
+      @inner.set_broadcast(socket, val)
+    end
   end
 end

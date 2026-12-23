@@ -20,6 +20,10 @@ module VSock::TCP::Providers
       @inner.accept(listener)
     end
 
+    def accept?(listener : IO) : IO?
+      @inner.accept?(listener)
+    end
+
     def resolve(hostname : String) : Array(::Socket::IPAddress)
       @inner.resolve(hostname)
     end

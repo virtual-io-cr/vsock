@@ -6,6 +6,7 @@ module VSock::Unix
     @listener : IO?
     @path : String?
     @type : ::Socket::Type
+    @closed = Atomic(Bool).new(false)
 
     # Internal constructor - used by ServerProxy
     protected def initialize(@provider : Provider, @listener : IO? = nil,
@@ -14,6 +15,7 @@ module VSock::Unix
 
     # Deferred bind - delegates to provider
     def bind(path : String, type : ::Socket::Type = ::Socket::Type::STREAM, backlog : Int32 = 128) : Nil
+      raise IO::Error.new("Server is closed") if @closed.get(:acquire)
       raise ::Socket::Error.new("Already bound") if @listener
       @listener = @provider.bind(path, type, backlog)
       @path = path
@@ -21,15 +23,18 @@ module VSock::Unix
     end
 
     def accept : Socket
+      raise IO::Error.new("Server is closed") if @closed.get(:acquire)
       listener = @listener || raise ::Socket::Error.new("Not listening")
       client_io = @provider.accept(listener)
       Socket.new(@provider, client_io, @path, @type)
     end
 
     def accept? : Socket?
-      accept
-    rescue
-      nil
+      return nil if @closed.get(:acquire)
+      listener = @listener || raise ::Socket::Error.new("Not listening")
+      client_io = @provider.accept?(listener)
+      return nil unless client_io
+      Socket.new(@provider, client_io, @path, @type)
     end
 
     def accept(& : Socket ->) : Nil
@@ -78,12 +83,13 @@ module VSock::Unix
     # --- Lifecycle ---
 
     def close : Nil
+      return if @closed.swap(true, :acquire_release)
       @listener.try &.close
       @listener = nil
     end
 
     def closed? : Bool
-      @listener.nil? || (@listener.try(&.closed?) || false)
+      @closed.get(:acquire) || (@listener.try(&.closed?) || false)
     end
   end
 end

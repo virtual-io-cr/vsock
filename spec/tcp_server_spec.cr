@@ -148,17 +148,64 @@ describe VSock::TCP::Server do
       client.remote_address.should be_a(::Socket::IPAddress)
       remote = client.remote_address
       remote.should_not be_nil
-      remote.address.should eq("0.0.0.0")
+      remote.address.should eq("127.0.0.1")
+      remote.port.should be >= 49152
 
       client.close
       server.close
     end
 
-    # NOTE: accept? not yet implemented for memory provider
-    pending "accept? returns nil when no connection pending"
-    pending "accept? returns socket when connection pending"
-    pending "accept?(&block) yields socket when connection pending"
-    pending "accept?(&block) does not yield when no connection pending"
+    it "accept? returns nil when no connection pending" do
+      network = VSock::TCP.memory
+      server = network.server.new("0.0.0.0", 8080)
+
+      server.accept?.should be_nil
+
+      server.close
+    end
+
+    it "accept? returns socket when connection pending" do
+      network = VSock::TCP.memory
+      server = network.server.new("0.0.0.0", 8080)
+
+      client_sock = network.socket.new("127.0.0.1", 8080)
+      accepted = server.accept?
+      accepted.should_not be_nil
+      accepted.should be_a(VSock::TCP::Socket)
+
+      accepted.try(&.close)
+      client_sock.close
+      server.close
+    end
+
+    it "accept?(&block) yields socket when connection pending" do
+      network = VSock::TCP.memory
+      server = network.server.new("0.0.0.0", 8080)
+
+      client_sock = network.socket.new("127.0.0.1", 8080)
+      yielded = false
+      server.accept? do |sock|
+        yielded = true
+        sock.should be_a(VSock::TCP::Socket)
+      end
+      yielded.should be_true
+
+      client_sock.close
+      server.close
+    end
+
+    it "accept?(&block) does not yield when no connection pending" do
+      network = VSock::TCP.memory
+      server = network.server.new("0.0.0.0", 8080)
+
+      yielded = false
+      server.accept? do |_sock|
+        yielded = true
+      end
+      yielded.should be_false
+
+      server.close
+    end
   end
 
   # NOTE: System provider tests for accept? are not included because Crystal's

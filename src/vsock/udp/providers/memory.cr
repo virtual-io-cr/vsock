@@ -14,10 +14,9 @@ module VSock::UDP::Providers
       if addr = bind_addr
         @gateway.bind_udp(addr)
       else
-        # Auto-bind to ephemeral port
-        port = @gateway.allocate_ephemeral_port
-        addr = ::Socket::IPAddress.new("127.0.0.1", port)
-        @gateway.bind_udp(addr)
+        # Auto-bind atomically via bind_udp with port 0
+        ip = family == ::Socket::Family::INET6 ? "::1" : "127.0.0.1"
+        @gateway.bind_udp(::Socket::IPAddress.new(ip, 0))
       end
     end
 

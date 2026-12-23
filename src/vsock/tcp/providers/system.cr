@@ -4,20 +4,34 @@ module VSock::TCP::Providers
   class System < Provider
     def connect(addr : ::Socket::IPAddress, timeout : Time::Span?) : IO
       socket = ::TCPSocket.new(addr.family)
-      socket.connect(addr, timeout)
-      socket
+      begin
+        socket.connect(addr, timeout)
+        socket
+      rescue ex
+        socket.close rescue nil
+        raise ex
+      end
     end
 
     def bind(addr : ::Socket::IPAddress, backlog : Int32, reuse_port : Bool) : IO
       server = ::TCPServer.new(addr.family)
-      server.reuse_port = reuse_port
-      server.bind(addr)
-      server.listen(backlog)
-      server
+      begin
+        server.reuse_port = reuse_port
+        server.bind(addr)
+        server.listen(backlog)
+        server
+      rescue ex
+        server.close rescue nil
+        raise ex
+      end
     end
 
     def accept(listener : IO) : IO
       listener.as(::TCPServer).accept
+    end
+
+    def accept?(listener : IO) : IO?
+      listener.as(::TCPServer).accept?
     end
 
     def resolve(hostname : String) : Array(::Socket::IPAddress)

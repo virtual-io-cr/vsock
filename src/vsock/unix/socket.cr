@@ -6,6 +6,9 @@ module VSock::Unix
     @io : IO?
     @path : String?
     @type : ::Socket::Type
+    @closed = Atomic(Bool).new(false)
+    @read_timeout : Time::Span? = nil
+    @write_timeout : Time::Span? = nil
 
     # Internal constructor - used by SocketProxy
     protected def initialize(@provider : Provider, @io : IO? = nil,
@@ -14,8 +17,11 @@ module VSock::Unix
 
     # Deferred connect - delegates to provider, stores returned IO
     def connect(path : String, type : ::Socket::Type = ::Socket::Type::STREAM) : Nil
+      raise IO::Error.new("Socket is closed") if @closed.get(:acquire)
       raise ::Socket::Error.new("Already connected") if @io
-      @io = @provider.connect(path, type)
+      io = @provider.connect(path, type)
+      apply_timeouts(io)
+      @io = io
       @path = path
       @type = type
     end
@@ -23,26 +29,71 @@ module VSock::Unix
     # --- IO Protocol Implementation ---
 
     def read(slice : Bytes) : Int32
+      raise IO::Error.new("Socket is closed") if @closed.get(:acquire)
       io = @io || raise ::Socket::Error.new("Not connected")
       io.read(slice)
     end
 
     def write(slice : Bytes) : Nil
+      raise IO::Error.new("Socket is closed") if @closed.get(:acquire)
       io = @io || raise ::Socket::Error.new("Not connected")
       io.write(slice)
     end
 
     def close : Nil
+      return if @closed.swap(true, :acquire_release)
       @io.try &.close
       @io = nil
     end
 
     def closed? : Bool
-      @io.nil? || (@io.try(&.closed?) || false)
+      @closed.get(:acquire) || (@io.try(&.closed?) || false)
     end
 
     def flush : Nil
       @io.try &.flush
+    end
+
+    # --- Timeouts ---
+
+    def read_timeout : Time::Span?
+      if io = @io.as?(::UNIXSocket)
+        io.read_timeout
+      elsif io = @io.as?(VSock::Memory::LinkedSocket)
+        io.read_timeout
+      else
+        @read_timeout
+      end
+    end
+
+    def read_timeout=(timeout : Time::Span?) : Time::Span?
+      @read_timeout = timeout
+      if io = @io.as?(::UNIXSocket)
+        io.read_timeout = timeout
+      elsif io = @io.as?(VSock::Memory::LinkedSocket)
+        io.read_timeout = timeout
+      end
+      timeout
+    end
+
+    def write_timeout : Time::Span?
+      if io = @io.as?(::UNIXSocket)
+        io.write_timeout
+      elsif io = @io.as?(VSock::Memory::LinkedSocket)
+        io.write_timeout
+      else
+        @write_timeout
+      end
+    end
+
+    def write_timeout=(timeout : Time::Span?) : Time::Span?
+      @write_timeout = timeout
+      if io = @io.as?(::UNIXSocket)
+        io.write_timeout = timeout
+      elsif io = @io.as?(VSock::Memory::LinkedSocket)
+        io.write_timeout = timeout
+      end
+      timeout
     end
 
     # --- Address Methods ---
@@ -100,11 +151,19 @@ module VSock::Unix
     # --- Half-close ---
 
     def close_read : Nil
-      @io.as?(::UNIXSocket).try(&.close_read)
+      if io = @io.as?(::UNIXSocket)
+        io.close_read
+      elsif io = @io.as?(VSock::Memory::LinkedSocket)
+        io.close_read
+      end
     end
 
     def close_write : Nil
-      @io.as?(::UNIXSocket).try(&.close_write)
+      if io = @io.as?(::UNIXSocket)
+        io.close_write
+      elsif io = @io.as?(VSock::Memory::LinkedSocket)
+        io.close_write
+      end
     end
 
     # --- DGRAM operations (for type: DGRAM sockets) ---
@@ -114,21 +173,36 @@ module VSock::Unix
     end
 
     def send(message : Bytes, to addr : ::Socket::UNIXAddress) : Int32
+      raise IO::Error.new("Socket is closed") if @closed.get(:acquire)
       io = @io || raise ::Socket::Error.new("Not connected")
-      if unix = io.as?(::UNIXSocket)
-        unix.send(message, to: addr)
-      else
-        raise ::Socket::Error.new("DGRAM send not supported on virtual socket")
-      end
+      @provider.send(io, message, to: addr)
     end
 
     def receive(message : Bytes) : {Int32, ::Socket::UNIXAddress}
+      raise IO::Error.new("Socket is closed") if @closed.get(:acquire)
       io = @io || raise ::Socket::Error.new("Not connected")
       if unix = io.as?(::UNIXSocket)
         unix.receive(message)
       else
         bytes = io.read(message)
         {bytes, ::Socket::UNIXAddress.new(@path || "")}
+      end
+    end
+
+    private def apply_timeouts(io : IO) : Nil
+      if rt = @read_timeout
+        if unix = io.as?(::UNIXSocket)
+          unix.read_timeout = rt
+        elsif linked = io.as?(VSock::Memory::LinkedSocket)
+          linked.read_timeout = rt
+        end
+      end
+      if wt = @write_timeout
+        if unix = io.as?(::UNIXSocket)
+          unix.write_timeout = wt
+        elsif linked = io.as?(VSock::Memory::LinkedSocket)
+          linked.write_timeout = wt
+        end
       end
     end
   end

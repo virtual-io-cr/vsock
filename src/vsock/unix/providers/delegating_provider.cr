@@ -22,5 +22,13 @@ module VSock::Unix::Providers
     def accept(listener : IO) : IO
       @inner.accept(listener)
     end
+
+    def accept?(listener : IO) : IO?
+      @inner.accept?(listener)
+    end
+
+    def send(socket : IO, message : Bytes, to addr : ::Socket::UNIXAddress) : Int32
+      @inner.send(socket, message, to: addr)
+    end
   end
 end

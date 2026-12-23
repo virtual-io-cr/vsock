@@ -16,5 +16,13 @@ module VSock::Unix::Providers
     def accept(listener : IO) : IO
       listener.as(::UNIXServer).accept
     end
+
+    def accept?(listener : IO) : IO?
+      listener.as(::UNIXServer).accept?
+    end
+
+    def send(socket : IO, message : Bytes, to addr : ::Socket::UNIXAddress) : Int32
+      socket.as(::UNIXSocket).send(message, to: addr)
+    end
   end
 end

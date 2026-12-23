@@ -1,29 +1,68 @@
+require "sync/rw_lock"
 require "./linked_socket"
 
 module VSock::Memory
   # Central routing for virtual network.
   # Manages TCP listeners, UDP sockets, and Unix sockets for all Memory providers.
   class Gateway
+    DEFAULT_MAX_LISTENERS =  1024
+    EPHEMERAL_PORT_MIN    = 49152
+    EPHEMERAL_PORT_MAX    = 65535
+
+    # Allocation-free value-type lookup key for address + port
+    struct AddrKey
+      getter address : String
+      getter port : Int32
+
+      def initialize(@address : String, @port : Int32)
+      end
+
+      def_equals_and_hash @address, @port
+    end
+
     # TCP listener for accepting virtual connections
     class VirtualTCPListener < IO
       @address : ::Socket::IPAddress
       @pending : Channel(LinkedSocket)
-      @closed = false
+      @gateway : Gateway
+      @closed = Atomic(Bool).new(false)
 
-      def initialize(@address : ::Socket::IPAddress, backlog : Int32 = 128)
-        @pending = Channel(LinkedSocket).new(backlog)
+      def initialize(@address : ::Socket::IPAddress, @gateway : Gateway, backlog : Int32 = 128)
+        @pending = Channel(LinkedSocket).new(Math.max(backlog, 1))
       end
 
       getter address : ::Socket::IPAddress
 
-      def push_connection(server_socket : LinkedSocket) : Nil
-        raise IO::Error.new("Listener closed") if @closed
-        @pending.send(server_socket)
+      def push_connection(server_socket : LinkedSocket, timeout : Time::Span? = nil) : Nil
+        raise IO::Error.new("Listener closed") if @closed.get(:acquire)
+        if timeout
+          select
+          when @pending.send(server_socket)
+          when timeout(timeout)
+            raise IO::TimeoutError.new("Connection timed out")
+          end
+        else
+          @pending.send(server_socket)
+        end
+      rescue Channel::ClosedError
+        raise IO::Error.new("Listener closed")
       end
 
       def accept : LinkedSocket
-        raise IO::Error.new("Listener closed") if @closed
+        raise IO::Error.new("Listener closed") if @closed.get(:acquire)
         @pending.receive
+      rescue Channel::ClosedError
+        raise IO::Error.new("Listener closed")
+      end
+
+      def accept? : LinkedSocket?
+        return nil if @closed.get(:acquire)
+        select
+        when sock = @pending.receive?
+          sock
+        else
+          nil
+        end
       end
 
       def read(slice : Bytes) : Int32
@@ -35,12 +74,17 @@ module VSock::Memory
       end
 
       def close : Nil
-        @closed = true
+        return if @closed.swap(true, :acquire_release)
+        @gateway.unbind_tcp(@address, self)
         @pending.close
+        # Drain and close any queued unaccepted connections
+        while sock = @pending.receive?
+          sock.close
+        end
       end
 
       def closed? : Bool
-        @closed
+        @closed.get(:acquire)
       end
     end
 
@@ -55,33 +99,57 @@ module VSock::Memory
 
     # Virtual UDP socket with inbox for datagrams
     class VirtualUDPSocket < IO
+      MAX_DATAGRAM_SIZE = 65_507
+
       @local_addr : ::Socket::IPAddress
       @inbox : Channel(UDPDatagram)
       @gateway : Gateway
-      @closed = false
+      @closed = Atomic(Bool).new(false)
+      property read_timeout : Time::Span? = nil
 
       def initialize(@local_addr : ::Socket::IPAddress, @gateway : Gateway, buffer_size : Int32 = 128)
-        @inbox = Channel(UDPDatagram).new(buffer_size)
+        @inbox = Channel(UDPDatagram).new(Math.max(buffer_size, 1))
       end
 
       getter local_addr : ::Socket::IPAddress
 
       def deliver(datagram : UDPDatagram) : Nil
-        @inbox.send(datagram) unless @closed
+        return if @closed.get(:acquire)
+        select
+        when @inbox.send(datagram)
+        else
+          # Drop datagram when inbox is full (standard non-blocking UDP semantics)
+        end
+      rescue Channel::ClosedError
       end
 
       def send_to(data : Bytes, dest : ::Socket::IPAddress) : Int32
-        raise IO::Error.new("Socket is closed") if @closed
+        raise IO::Error.new("Socket is closed") if @closed.get(:acquire)
+        if data.size > MAX_DATAGRAM_SIZE
+          raise IO::Error.new("Message too long (#{data.size} > #{MAX_DATAGRAM_SIZE})")
+        end
         @gateway.route_udp(data, from: @local_addr, to: dest)
         data.size
       end
 
       def receive_from(buffer : Bytes) : {Int32, ::Socket::IPAddress}
-        raise IO::Error.new("Socket is closed") if @closed
-        datagram = @inbox.receive
+        raise IO::Error.new("Socket is closed") if @closed.get(:acquire)
+        datagram = if rt = @read_timeout
+                     select
+                     when d = @inbox.receive?
+                       d || raise IO::Error.new("Socket is closed")
+                     when timeout(rt)
+                       raise IO::TimeoutError.new("Read timed out")
+                     end
+                   else
+                     @inbox.receive? || raise IO::Error.new("Socket is closed")
+                   end
+
         bytes_to_copy = Math.min(buffer.size, datagram.data.size)
         datagram.data[0, bytes_to_copy].copy_to(buffer)
         {bytes_to_copy, datagram.sender}
+      rescue Channel::ClosedError
+        raise IO::Error.new("Socket is closed")
       end
 
       def read(slice : Bytes) : Int32
@@ -94,13 +162,13 @@ module VSock::Memory
       end
 
       def close : Nil
-        return if @closed
-        @closed = true
+        return if @closed.swap(true, :acquire_release)
+        @gateway.unbind_udp(@local_addr, self)
         @inbox.close
       end
 
       def closed? : Bool
-        @closed
+        @closed.get(:acquire)
       end
 
       def flush : Nil
@@ -112,22 +180,37 @@ module VSock::Memory
     class VirtualUnixListener < IO
       @path : String
       @pending : Channel(LinkedSocket)
-      @closed = false
+      @gateway : Gateway
+      @closed = Atomic(Bool).new(false)
 
-      def initialize(@path : String, backlog : Int32 = 128)
-        @pending = Channel(LinkedSocket).new(backlog)
+      def initialize(@path : String, @gateway : Gateway, backlog : Int32 = 128)
+        @pending = Channel(LinkedSocket).new(Math.max(backlog, 1))
       end
 
       getter path : String
 
       def push_connection(server_socket : LinkedSocket) : Nil
-        raise IO::Error.new("Listener closed") if @closed
+        raise IO::Error.new("Listener closed") if @closed.get(:acquire)
         @pending.send(server_socket)
+      rescue Channel::ClosedError
+        raise IO::Error.new("Listener closed")
       end
 
       def accept : LinkedSocket
-        raise IO::Error.new("Listener closed") if @closed
+        raise IO::Error.new("Listener closed") if @closed.get(:acquire)
         @pending.receive
+      rescue Channel::ClosedError
+        raise IO::Error.new("Listener closed")
+      end
+
+      def accept? : LinkedSocket?
+        return nil if @closed.get(:acquire)
+        select
+        when sock = @pending.receive?
+          sock
+        else
+          nil
+        end
       end
 
       def read(slice : Bytes) : Int32
@@ -139,20 +222,38 @@ module VSock::Memory
       end
 
       def close : Nil
-        @closed = true
+        return if @closed.swap(true, :acquire_release)
+        @gateway.unbind_unix(@path, self)
         @pending.close
+        # Drain and close any queued unaccepted connections
+        while sock = @pending.receive?
+          sock.close
+        end
       end
 
       def closed? : Bool
-        @closed
+        @closed.get(:acquire)
       end
     end
 
-    @tcp_listeners = {} of String => VirtualTCPListener
-    @udp_sockets = {} of String => VirtualUDPSocket
+    property max_tcp_listeners : Int32
+    property max_udp_sockets : Int32
+    property max_unix_listeners : Int32
+
+    @tcp_listeners = {} of AddrKey => VirtualTCPListener
+    @udp_sockets = {} of AddrKey => VirtualUDPSocket
     @unix_listeners = {} of String => VirtualUnixListener
-    @ephemeral_port = 49152
-    @mutex = Mutex.new
+    @tcp_lock = Sync::RWLock.new
+    @udp_lock = Sync::RWLock.new
+    @unix_lock = Sync::RWLock.new
+    @ephemeral_port = Atomic(Int32).new(EPHEMERAL_PORT_MIN)
+
+    def initialize(
+      @max_tcp_listeners : Int32 = DEFAULT_MAX_LISTENERS,
+      @max_udp_sockets : Int32 = DEFAULT_MAX_LISTENERS,
+      @max_unix_listeners : Int32 = DEFAULT_MAX_LISTENERS,
+    )
+    end
 
     # DNS resolution for virtual network
     def resolve(hostname : String) : Array(::Socket::IPAddress)
@@ -161,7 +262,7 @@ module VSock::Memory
         return [::Socket::IPAddress.new(hostname, 0)]
       end
 
-      case hostname
+      case hostname.downcase.rstrip('.')
       when "localhost"
         [::Socket::IPAddress.new("127.0.0.1", 0)]
       else
@@ -170,116 +271,137 @@ module VSock::Memory
       end
     end
 
-    # Allocate an ephemeral port
+    # Lock-free ephemeral port cursor
     def allocate_ephemeral_port : Int32
-      @mutex.synchronize do
-        port = @ephemeral_port
-        @ephemeral_port += 1
-        @ephemeral_port = 49152 if @ephemeral_port > 65535
-        port
-      end
-    end
-
-    private def find_free_ephemeral_port : Int32
-      @mutex.synchronize do
-        start_port = @ephemeral_port
-
-        loop do
-          port = @ephemeral_port
-          @ephemeral_port += 1
-          @ephemeral_port = 49152 if @ephemeral_port > 65535
-
-          key_tcp_any = "0.0.0.0:#{port}"
-          key_tcp_localhost = "127.0.0.1:#{port}"
-          key_tcp_ipv6_wildcard = ":::#{port}"
-
-          key_udp_any = "0.0.0.0:#{port}"
-          key_udp_localhost = "127.0.0.1:#{port}"
-
-          tcp_taken = @tcp_listeners.has_key?(key_tcp_any) || @tcp_listeners.has_key?(key_tcp_localhost) || @tcp_listeners.has_key?(key_tcp_ipv6_wildcard)
-          udp_taken = @udp_sockets.has_key?(key_udp_any) || @udp_sockets.has_key?(key_udp_localhost)
-
-          return port unless tcp_taken || udp_taken
-
-          break if @ephemeral_port == start_port
-        end
-
-        raise IO::Error.new("No free ephemeral ports")
+      loop do
+        current = @ephemeral_port.get(:relaxed)
+        next_port = current >= EPHEMERAL_PORT_MAX ? EPHEMERAL_PORT_MIN : current + 1
+        return current if @ephemeral_port.compare_and_set(current, next_port)[1]
       end
     end
 
     # --- TCP Operations ---
 
     def bind_tcp(address : ::Socket::IPAddress, backlog : Int32 = 128) : VirtualTCPListener
-      if address.port == 0
-        address = ::Socket::IPAddress.new(address.address, find_free_ephemeral_port)
-      end
-
-      key = "#{address.address}:#{address.port}"
-      @mutex.synchronize do
-        if @tcp_listeners.has_key?(key)
-          raise IO::Error.new("Address already in use: #{key}")
+      @tcp_lock.write do
+        if @tcp_listeners.size >= @max_tcp_listeners
+          raise IO::Error.new("Maximum TCP listeners exceeded (#{@max_tcp_listeners})")
         end
-        listener = VirtualTCPListener.new(address, backlog)
+
+        bound_addr = if address.port == 0
+                       port = find_free_tcp_port_unlocked
+                       ::Socket::IPAddress.new(address.address, port)
+                     else
+                       address
+                     end
+
+        key = AddrKey.new(bound_addr.address, bound_addr.port)
+        if @tcp_listeners.has_key?(key)
+          raise IO::Error.new("Address already in use: #{bound_addr}")
+        end
+
+        listener = VirtualTCPListener.new(bound_addr, self, backlog)
         @tcp_listeners[key] = listener
         listener
       end
     end
 
-    def unbind_tcp(address : ::Socket::IPAddress) : Nil
-      key = "#{address.address}:#{address.port}"
-      @mutex.synchronize do
-        @tcp_listeners.delete(key)
+    def unbind_tcp(address : ::Socket::IPAddress, listener : VirtualTCPListener? = nil) : Nil
+      key = AddrKey.new(address.address, address.port)
+      @tcp_lock.write do
+        if listener.nil? || @tcp_listeners[key]? == listener
+          @tcp_listeners.delete(key)
+        end
       end
     end
 
-    def connect_tcp(target : ::Socket::IPAddress) : {LinkedSocket, LinkedSocket}
+    def connect_tcp(
+      target : ::Socket::IPAddress,
+      timeout : Time::Span? = nil,
+      client_addr : ::Socket::IPAddress? = nil,
+    ) : {LinkedSocket, LinkedSocket}
       listener = find_tcp_listener(target)
       raise IO::Error.new("Connection refused: #{target}") unless listener
 
       client_socket, server_socket = LinkedSocket.create_pair
-      listener.push_connection(server_socket)
+      local_ip = target.family == ::Socket::Family::INET6 ? "::1" : "127.0.0.1"
+      resolved_client_addr = client_addr || ::Socket::IPAddress.new(local_ip, allocate_ephemeral_port)
+
+      client_socket.local_addr = resolved_client_addr
+      client_socket.remote_addr = target
+      server_socket.local_addr = listener.address
+      server_socket.remote_addr = resolved_client_addr
+
+      begin
+        listener.push_connection(server_socket, timeout: timeout)
+      rescue ex
+        client_socket.close
+        server_socket.close
+        raise ex
+      end
+
       {client_socket, server_socket}
     end
 
     private def find_tcp_listener(address : ::Socket::IPAddress) : VirtualTCPListener?
-      @mutex.synchronize do
+      @tcp_lock.read do
         # Try exact match
-        key = "#{address.address}:#{address.port}"
-        return @tcp_listeners[key]? if @tcp_listeners.has_key?(key)
+        if listener = @tcp_listeners[AddrKey.new(address.address, address.port)]?
+          return listener
+        end
 
         # Try IPv4 wildcard
-        wildcard_key = "0.0.0.0:#{address.port}"
-        return @tcp_listeners[wildcard_key]? if @tcp_listeners.has_key?(wildcard_key)
+        if listener = @tcp_listeners[AddrKey.new("0.0.0.0", address.port)]?
+          return listener
+        end
 
         # Try IPv6 wildcard
-        wildcard_key = ":::#{address.port}"
-        @tcp_listeners[wildcard_key]?
+        @tcp_listeners[AddrKey.new("::", address.port)]?
       end
+    end
+
+    private def find_free_tcp_port_unlocked : Int32
+      attempts = EPHEMERAL_PORT_MAX - EPHEMERAL_PORT_MIN + 1
+      attempts.times do
+        port = allocate_ephemeral_port
+        taken = @tcp_listeners.each_key.any? { |k| k.port == port }
+        return port unless taken
+      end
+      raise IO::Error.new("No free ephemeral ports")
     end
 
     # --- UDP Operations ---
 
-    def bind_udp(address : ::Socket::IPAddress) : VirtualUDPSocket
-      if address.port == 0
-        address = ::Socket::IPAddress.new(address.address, find_free_ephemeral_port)
-      end
-
-      key = "#{address.address}:#{address.port}"
-      @mutex.synchronize do
-        if @udp_sockets.has_key?(key)
-          raise IO::Error.new("Address already in use: #{key}")
+    def bind_udp(address : ::Socket::IPAddress, buffer_size : Int32 = 128) : VirtualUDPSocket
+      @udp_lock.write do
+        if @udp_sockets.size >= @max_udp_sockets
+          raise IO::Error.new("Maximum UDP sockets exceeded (#{@max_udp_sockets})")
         end
-        socket = VirtualUDPSocket.new(address, self)
+
+        bound_addr = if address.port == 0
+                       port = find_free_udp_port_unlocked
+                       ::Socket::IPAddress.new(address.address, port)
+                     else
+                       address
+                     end
+
+        key = AddrKey.new(bound_addr.address, bound_addr.port)
+        if @udp_sockets.has_key?(key)
+          raise IO::Error.new("Address already in use: #{bound_addr}")
+        end
+
+        socket = VirtualUDPSocket.new(bound_addr, self, buffer_size)
         @udp_sockets[key] = socket
         socket
       end
     end
 
-    def unbind_udp(address : ::Socket::IPAddress) : Nil
-      key = "#{address.address}:#{address.port}"
-      @mutex.synchronize do
-        @udp_sockets.delete(key)
+    def unbind_udp(address : ::Socket::IPAddress, socket : VirtualUDPSocket? = nil) : Nil
+      key = AddrKey.new(address.address, address.port)
+      @udp_lock.write do
+        if socket.nil? || @udp_sockets[key]? == socket
+          @udp_sockets.delete(key)
+        end
       end
     end
 
@@ -294,42 +416,71 @@ module VSock::Memory
     end
 
     private def find_udp_socket(address : ::Socket::IPAddress) : VirtualUDPSocket?
-      @mutex.synchronize do
+      @udp_lock.read do
         # Try exact match
-        key = "#{address.address}:#{address.port}"
-        return @udp_sockets[key]? if @udp_sockets.has_key?(key)
+        if socket = @udp_sockets[AddrKey.new(address.address, address.port)]?
+          return socket
+        end
 
-        # Try wildcard
-        wildcard_key = "0.0.0.0:#{address.port}"
-        @udp_sockets[wildcard_key]?
+        # Try IPv4 wildcard
+        if socket = @udp_sockets[AddrKey.new("0.0.0.0", address.port)]?
+          return socket
+        end
+
+        # Try IPv6 wildcard
+        @udp_sockets[AddrKey.new("::", address.port)]?
       end
+    end
+
+    private def find_free_udp_port_unlocked : Int32
+      attempts = EPHEMERAL_PORT_MAX - EPHEMERAL_PORT_MIN + 1
+      attempts.times do
+        port = allocate_ephemeral_port
+        taken = @udp_sockets.each_key.any? { |k| k.port == port }
+        return port unless taken
+      end
+      raise IO::Error.new("No free ephemeral ports")
     end
 
     # --- Unix Operations ---
 
     def bind_unix(path : String, backlog : Int32 = 128) : VirtualUnixListener
-      @mutex.synchronize do
+      @unix_lock.write do
+        if @unix_listeners.size >= @max_unix_listeners
+          raise IO::Error.new("Maximum Unix listeners exceeded (#{@max_unix_listeners})")
+        end
+
         if @unix_listeners.has_key?(path)
           raise IO::Error.new("Address already in use: #{path}")
         end
-        listener = VirtualUnixListener.new(path, backlog)
+
+        listener = VirtualUnixListener.new(path, self, backlog)
         @unix_listeners[path] = listener
         listener
       end
     end
 
-    def unbind_unix(path : String) : Nil
-      @mutex.synchronize do
-        @unix_listeners.delete(path)
+    def unbind_unix(path : String, listener : VirtualUnixListener? = nil) : Nil
+      @unix_lock.write do
+        if listener.nil? || @unix_listeners[path]? == listener
+          @unix_listeners.delete(path)
+        end
       end
     end
 
     def connect_unix(path : String) : {LinkedSocket, LinkedSocket}
-      listener = @mutex.synchronize { @unix_listeners[path]? }
+      listener = @unix_lock.read { @unix_listeners[path]? }
       raise IO::Error.new("Connection refused: #{path}") unless listener
 
       client_socket, server_socket = LinkedSocket.create_pair
-      listener.push_connection(server_socket)
+      begin
+        listener.push_connection(server_socket)
+      rescue ex
+        client_socket.close
+        server_socket.close
+        raise ex
+      end
+
       {client_socket, server_socket}
     end
 

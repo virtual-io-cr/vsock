@@ -8,13 +8,8 @@ module VSock::TCP
     end
 
     # TCPServer.new(family) - create unbound server
-    def open(path : String, type : ::Socket::Type = ::Socket::Type::STREAM, backlog : Int32 = 128, &)
-      server = new(path, type, backlog)
-      begin
-        yield server
-      ensure
-        server.close
-      end
+    def new(family : ::Socket::Family = ::Socket::Family::INET) : Server
+      Server.new(@provider)
     end
 
     # TCPServer.new(host, port, ...) - convenience: resolve + bind
@@ -26,14 +21,14 @@ module VSock::TCP
       raise ::Socket::Error.new("Could not resolve #{host}") if addresses.empty?
 
       resolved = addresses.first
-
       addr = ::Socket::IPAddress.new(resolved.address, port)
-
       listener_io = @provider.bind(addr, backlog, reuse_port)
 
-      # Determine actual local address from IO if possible
+      # Determine actual local address from IO if possible (supports port-0 ephemeral binds)
       local_addr = if listener_io.is_a?(::TCPServer)
                      listener_io.local_address
+                   elsif listener_io.is_a?(VSock::Memory::Gateway::VirtualTCPListener)
+                     listener_io.address
                    else
                      addr
                    end
@@ -64,8 +59,8 @@ module VSock::TCP
 
     # TCPServer.open(port, ...) - convenience with auto-close on all interfaces
     def open(port : Int32,
-             host : String = "0.0.0.0",
-             backlog : Int32 = 128,
+             backlog : Int32 = ::Socket::SOMAXCONN,
+             reuse_port : Bool = false,
              &block : Server ->) : Nil
       open("0.0.0.0", port, backlog, nil, reuse_port, &block)
     end
