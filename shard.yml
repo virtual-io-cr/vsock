@@ -1,5 +1,5 @@
 name: vsock
-version: 0.1.0
+version: 1.0.0
 
 description: |
   Virtual socket abstraction for Crystal.
@@ -14,8 +14,9 @@ authors:
 
 homepage: https://github.com/virtual-io-cr/vsock
 repository: https://github.com/virtual-io-cr/vsock
+documentation: https://virtual-io-cr.github.io/vsock
 
-crystal: ">= 1.11.0"
+crystal: '>= 1.22.0'
 
 license: MIT
 

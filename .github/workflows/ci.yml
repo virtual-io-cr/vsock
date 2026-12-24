@@ -2,44 +2,49 @@ name: CI
 
 on:
   push:
-    branches: [ main ]
+    branches: [main]
+    tags: ["v*"]
   pull_request:
-    branches: [ main ]
+    branches: [main]
+  workflow_dispatch:
 
 jobs:
   test:
-    runs-on: ubuntu-latest
+    name: "Test & Bench (${{ matrix.os }})"
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, ubuntu-24.04-arm, macos-latest]
 
     steps:
-    - uses: actions/checkout@v4
+      - name: Checkout repository
+        uses: actions/checkout@v4
 
-    - name: Install Crystal
-      uses: crystal-lang/install-crystal@v1
-      with:
-        crystal: latest
+      - name: Install Crystal 1.22.3
+        uses: crystal-lang/install-crystal@v1
+        with:
+          crystal: "1.22.3"
 
-    - name: Install dependencies
-      run: shards install
+      - name: Install dependencies
+        run: shards install
 
-    - name: Run specs
-      run: crystal spec -v
+      - name: Check Crystal code formatting
+        if: matrix.os == 'ubuntu-latest'
+        run: crystal tool format --check src spec benchmark
 
-  benchmark:
-    runs-on: ubuntu-latest
+      - name: Check Crystal API docs generation
+        if: matrix.os == 'ubuntu-latest'
+        run: crystal docs -o /tmp/docs-check && rm -rf /tmp/docs-check
 
-    steps:
-    - uses: actions/checkout@v4
+      - name: Run crystal spec (standard)
+        run: crystal spec --verbose
 
-    - name: Install Crystal
-      uses: crystal-lang/install-crystal@v1
-      with:
-        crystal: latest
+      - name: Run crystal spec (-Dexecution_context)
+        run: crystal spec -Dexecution_context --verbose
 
-    - name: Install dependencies
-      run: shards install
-
-    - name: Run benchmarks
-      run: crystal run --release benchmark/benchmark.cr
+      - name: Run release benchmark (--release -Dexecution_context)
+        run: crystal run --release -Dexecution_context benchmark/benchmark.cr
 
   lint:
     runs-on: ubuntu-latest
@@ -47,18 +52,7 @@ jobs:
       contents: read
 
     steps:
-    - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
 
-    - name: Install Crystal
-      uses: crystal-lang/install-crystal@v1
-      with:
-        crystal: latest
-
-    - name: Install dependencies
-      run: shards install
-
-    - name: Check formatting
-      run: crystal tool format --check
-
-    - name: Run Ameba
-      uses: docker://ghcr.io/crystal-ameba/ameba
+      - name: Run Ameba
+        uses: docker://ghcr.io/crystal-ameba/ameba
