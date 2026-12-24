@@ -1,10 +1,18 @@
 module VSock::Middleware
-  # Reusable latency injection core for simulating network delays.
-  # Include this module in DelegatingProvider subclasses.
+  # Reusable latency injection core included by protocol `Latency` middleware
+  # providers (`VSock::TCP::Providers::Latency`, `VSock::UDP::Providers::Latency`,
+  # `VSock::Unix::Providers::Latency`).
   module LatencyCore
+    # Delay injected before connect/bind operations.
     property connect_delay : Time::Span = 0.milliseconds
+
+    # Delay injected before DNS resolve operations.
     property resolve_delay : Time::Span = 0.milliseconds
+
+    # Delay injected before TCP accept operations.
     property accept_delay : Time::Span = 0.milliseconds
+
+    # Delay injected before UDP send/receive or Unix accept operations.
     property operation_delay : Time::Span = 0.milliseconds
 
     # Apply configured connect delay

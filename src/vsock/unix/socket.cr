@@ -1,6 +1,14 @@
 module VSock::Unix
-  # Virtual Unix socket wrapper implementing IO protocol.
-  # Wraps a raw IO handle from the provider and delegates operations to it.
+  # Virtual Unix domain socket wrapper implementing `IO` with API parity to `::UNIXSocket`.
+  #
+  # ```
+  # unix = VSock::Unix.memory
+  # left, right = unix.socket.pair
+  # left.puts "hello"
+  # right.gets # => "hello"
+  # left.close
+  # right.close
+  # ```
   class Socket < IO
     @provider : Provider
     @io : IO?
@@ -10,7 +18,7 @@ module VSock::Unix
     @read_timeout : Time::Span? = nil
     @write_timeout : Time::Span? = nil
 
-    # Internal constructor - used by SocketProxy
+    # :nodoc:
     protected def initialize(@provider : Provider, @io : IO? = nil,
                              @path : String? = nil, @type : ::Socket::Type = ::Socket::Type::STREAM)
     end

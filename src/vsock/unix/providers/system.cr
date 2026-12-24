@@ -1,5 +1,10 @@
 module VSock::Unix::Providers
-  # System provider that uses real Crystal sockets.
+  # System Unix domain socket provider delegating to Crystal's real
+  # `::UNIXSocket` and `::UNIXServer`.
+  #
+  # ```
+  # unix = VSock::Unix::Network.new(VSock::Unix::Providers::System.new)
+  # ```
   class System < Provider
     def connect(path : String, type : ::Socket::Type) : IO
       ::UNIXSocket.new(path, type)

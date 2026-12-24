@@ -1,10 +1,14 @@
 require "sync/rw_lock"
 
 module VSock::Middleware
-  # Reusable logging core for network operations.
-  # Include this module in DelegatingProvider subclasses.
+  # Reusable concurrency-safe logging core included by protocol `Logging`
+  # middleware providers (`VSock::TCP::Providers::Logging`,
+  # `VSock::UDP::Providers::Logging`, `VSock::Unix::Providers::Logging`).
   module LoggingCore
+    # Destination `IO` where log lines are written (defaults to `STDOUT`).
     property log_io : IO = STDOUT
+
+    # Prefix prepended to every log line (defaults to `"[VSock]"`).
     property log_prefix : String = "[VSock]"
     @log_lock = Sync::RWLock.new
 

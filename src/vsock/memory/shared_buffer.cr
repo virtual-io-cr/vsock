@@ -6,10 +6,16 @@ module VSock::Memory
   # Concurrent multi-producer or multi-consumer calls serialize cleanly via
   # per-direction atomic flags without ever blocking readers against writers.
   class SharedBuffer
+    # Default ring buffer capacity in bytes (256 KiB).
     DEFAULT_CAPACITY = 262_144 # 256 KiB
 
+    # Maximum unread bytes this ring buffer can hold before writers block.
     getter capacity : Int32
+
+    # Optional timeout applied to blocking `#read` calls.
     property read_timeout : Time::Span? = nil
+
+    # Optional timeout applied to blocking `#write` calls.
     property write_timeout : Time::Span? = nil
 
     @buffer : Bytes

@@ -1,7 +1,13 @@
 require "../../middleware/latency"
 
 module VSock::Unix::Providers
-  # Latency simulation middleware for testing.
+  # Latency injection middleware for Unix domain socket operations.
+  #
+  # ```
+  # provider = VSock::Unix::Providers::Latency.new(VSock::Unix::Providers::Memory.new)
+  # provider.connect_delay = 10.milliseconds
+  # unix = VSock::Unix::Network.new(provider)
+  # ```
   class Latency < DelegatingProvider
     include Middleware::LatencyCore
 

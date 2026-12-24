@@ -1,6 +1,21 @@
 module VSock::TCP
-  # Virtual TCP socket wrapper implementing IO protocol.
-  # Wraps a raw IO handle from the provider and delegates operations to it.
+  # Virtual TCP socket wrapper implementing `IO` with API parity to `::TCPSocket`.
+  #
+  # Wraps a raw `IO` handle returned by a `VSock::TCP::Provider`, supporting
+  # deferred `#connect`, timeouts (`#read_timeout`, `#write_timeout`), half-close
+  # (`#close_read`, `#close_write`), and TCP socket options.
+  #
+  # ```
+  # tcp = VSock::TCP.memory
+  # server = tcp.server.new("127.0.0.1", 0)
+  # tcp.socket.open("127.0.0.1", server.local_address.port) do |client|
+  #   peer = server.accept
+  #   client.puts "hello"
+  #   peer.gets # => "hello"
+  #   peer.close
+  # end
+  # server.close
+  # ```
   class Socket < IO
     @provider : Provider
     @io : IO?
@@ -10,7 +25,7 @@ module VSock::TCP
     @read_timeout : Time::Span? = nil
     @write_timeout : Time::Span? = nil
 
-    # Internal constructor - used by SocketProxy
+    # :nodoc:
     protected def initialize(@provider : Provider, @io : IO? = nil,
                              @local_addr : ::Socket::IPAddress? = nil,
                              @remote_addr : ::Socket::IPAddress? = nil)

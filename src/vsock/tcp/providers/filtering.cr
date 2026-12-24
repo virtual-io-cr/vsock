@@ -2,7 +2,18 @@ require "../../middleware/filtering"
 
 module VSock::TCP::Providers
   # Filtering middleware for TCP connections.
-  # Enforces hostname/IP/CIDR/port rules on resolve, connect, and bind.
+  #
+  # Enforces hostname, IP, CIDR (with IPv4-mapped IPv6 unwrapping), private
+  # network, and port rules on `#resolve`, `#connect`, and `#bind`.
+  #
+  # ```
+  # provider = VSock::TCP::Providers::Filtering.new(VSock::TCP::Providers::System.new) do |f|
+  #   f.block_private_networks!
+  #   f.block_port(25)
+  #   f.allow_only_hosts("api.example.com", "203.0.113.0/24")
+  # end
+  # tcp = VSock::TCP::Network.new(provider)
+  # ```
   class Filtering < DelegatingProvider
     include Middleware::FilteringRules
 

@@ -1,6 +1,17 @@
 module VSock::Unix
-  # Virtual Unix server wrapper.
-  # Wraps a raw listener IO handle from the provider and delegates operations to it.
+  # Virtual Unix domain server wrapper with API parity to `::UNIXServer`.
+  #
+  # ```
+  # unix = VSock::Unix.memory
+  # unix.server.open("/tmp/app.sock") do |server|
+  #   client = unix.socket.new("/tmp/app.sock")
+  #   server.accept do |peer|
+  #     client.puts "hi"
+  #     peer.gets # => "hi"
+  #   end
+  #   client.close
+  # end
+  # ```
   class Server
     @provider : Provider
     @listener : IO?
@@ -8,7 +19,7 @@ module VSock::Unix
     @type : ::Socket::Type
     @closed = Atomic(Bool).new(false)
 
-    # Internal constructor - used by ServerProxy
+    # :nodoc:
     protected def initialize(@provider : Provider, @listener : IO? = nil,
                              @path : String? = nil, @type : ::Socket::Type = ::Socket::Type::STREAM)
     end

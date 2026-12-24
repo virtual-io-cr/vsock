@@ -4,42 +4,53 @@ require "./unix/unix"
 
 module VSock
   # Combined context mixin for transparent socket replacement.
-  # Include this module to shadow all socket types (TCP, UDP, Unix) with virtual types.
   #
-  # ## Example
+  # Including `VSock::Context` shadows `::TCPSocket`, `::TCPServer`,
+  # `::UDPSocket`, `::UNIXSocket`, and `::UNIXServer` inside the including
+  # scope, and adds class-level defaults (`self.tcp=`, `self.udp=`, `self.unix=`)
+  # plus fiber-local overrides (`with_tcp`, `with_udp`, `with_unix`).
+  #
+  # ## Basic Example
   #
   # ```
   # class MyApp
   #   include VSock::Context
   #
-  #   # Configure providers (defaults to system)
+  #   # Configure class-level defaults (defaults to system)
   #   self.tcp = VSock::TCP.memory
   #   self.udp = VSock::UDP.memory
   #   self.unix = VSock::Unix.memory
   #
   #   def run
-  #     # These use the virtual types through the configured providers
-  #     socket = TCPSocket.new("example.com", 80)
-  #     server = TCPServer.new("0.0.0.0", 8080)
+  #     server = TCPServer.new("127.0.0.1", 0)
+  #     client = TCPSocket.new("127.0.0.1", server.local_address.port)
   #     udp = UDPSocket.new
-  #     unix = UNIXSocket.new("/tmp/app.sock")
+  #     unix_server = UNIXServer.new("/tmp/app.sock")
+  #     unix_client = UNIXSocket.new("/tmp/app.sock")
+  #     client.close
+  #     server.close
+  #     udp.close
+  #     unix_client.close
+  #     unix_server.close
   #   end
   # end
   # ```
   #
-  # ## Shared Gateway for Integration Tests
+  # ## Fiber-Local Override with Shared Gateway
   #
   # ```
   # class IntegrationTest
   #   include VSock::Context
   #
-  #   gateway = VSock::Memory::Gateway.new
-  #   self.tcp = VSock::TCP.memory(gateway)
-  #   self.udp = VSock::UDP.memory(gateway)
-  #   self.unix = VSock::Unix.memory(gateway)
-  #
-  #   def test_cross_protocol
-  #     # TCP, UDP, and Unix all share the same virtual network
+  #   def self.run_isolated
+  #     gateway = VSock::Memory::Gateway.new
+  #     with_tcp(VSock::TCP.memory(gateway)) do
+  #       with_udp(VSock::UDP.memory(gateway)) do
+  #         with_unix(VSock::Unix.memory(gateway)) do
+  #           # TCP, UDP, and Unix all share the same virtual network in this fiber
+  #         end
+  #       end
+  #     end
   #   end
   # end
   # ```

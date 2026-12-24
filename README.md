@@ -43,21 +43,60 @@ require "vsock"
 class MyApp
   include VSock::Context
 
-  # Configure providers (defaults to system if not set)
-  self.tcp = VSock::TCP.memory  # Use memory provider for testing
+  # Configure class-level defaults (defaults to system if not set)
+  self.tcp = VSock::TCP.memory
 
   def run
     # TCPSocket and TCPServer here use the configured provider
-    server = TCPServer.new("127.0.0.1", 8080)
-    client = TCPSocket.new("127.0.0.1", 8080)
+    server = TCPServer.new("127.0.0.1", 0)
+    client = TCPSocket.new("127.0.0.1", server.local_address.port)
 
     peer = server.accept
     client.puts "hello"
-    peer.gets # => "hello\n"
+    peer.gets # => "hello"
 
     client.close
     peer.close
     server.close
+  end
+end
+```
+
+#### Fiber-Local Scoping (`with_tcp` / `with_udp` / `with_unix`)
+
+Override providers strictly for the current fiber without racing against other fibers (ideal for parallel tests or per-request sandboxing):
+
+```crystal
+require "vsock"
+
+class Worker
+  include VSock::Context
+
+  def ping(port : Int32) : String?
+    TCPSocket.open("127.0.0.1", port) do |sock|
+      sock.puts "ping"
+      sock.gets
+    end
+  end
+end
+
+gateway = VSock::Memory::Gateway.new
+
+Worker.with_tcp(VSock::TCP.memory(gateway)) do
+  Worker.with_udp(VSock::UDP.memory(gateway)) do
+    Worker.with_unix(VSock::Unix.memory(gateway)) do
+      # Only this fiber sees the in-memory TCP, UDP, and Unix networks
+      server = Worker::TCPServer.new("127.0.0.1", 0)
+      spawn do
+        server.accept do |peer|
+          peer.gets
+          peer.puts "pong"
+        end
+      end
+
+      Worker.new.ping(server.local_address.port) # => "pong"
+      server.close
+    end
   end
 end
 ```
@@ -106,7 +145,7 @@ client = tcp.socket.new("127.0.0.1", server.local_address.port)
 peer = server.accept
 
 client.puts "hello"
-peer.gets # => "hello\n"
+peer.gets # => "hello"
 
 client.close
 peer.close
@@ -115,7 +154,7 @@ server.close
 
 ### Middleware Stacking
 
-Middleware wraps providers to add behavior. Stack multiple middleware for combined effects:
+Middleware wraps providers to add behavior. Configure inner middleware via its block initializer (or a local variable) before wrapping it in outer layers:
 
 ```crystal
 require "vsock"
@@ -124,29 +163,59 @@ require "vsock"
 provider = VSock::TCP::Providers::Logging.new(
   VSock::TCP::Providers::Filtering.new(
     VSock::TCP::Providers::Memory.new
-  )
+  ) do |filter|
+    filter.block_host("malicious.com")
+    filter.block_port(25)
+  end,
+  log_io: STDERR,
+  log_prefix: "[TCP]",
 )
-
-# Configure the filtering middleware
-provider.inner.block_host("malicious.com")
-provider.inner.block_port(25)
 
 tcp = VSock::TCP::Network.new(provider)
 ```
 
-#### Filtering (Sandboxing)
+#### Filtering (Sandboxing, CIDR & SSRF Protection)
 
 ```crystal
 require "vsock"
 
-provider = VSock::TCP::Providers::Filtering.new(VSock::TCP::Providers::System.new)
-provider.block_host("malicious.com")
-provider.block_port(25)  # Block SMTP
-provider.allow_only_hosts("api.example.com", "cdn.example.com")  # Allowlist mode
+# Block private/loopback/link-local/reserved IPv4 & IPv6 (including ::ffff:0:0/96)
+# plus explicit hostnames, CIDR ranges, and ports
+provider = VSock::TCP::Providers::Filtering.new(VSock::TCP::Providers::System.new) do |f|
+  f.block_private_networks!
+  f.block_host("malicious.com")
+  f.block_host("198.51.100.0/24")
+  f.block_port(25) # Block SMTP
+  f.allow_only_hosts("api.example.com", "203.0.113.0/24")
+end
 
 tcp = VSock::TCP::Network.new(provider)
-tcp.socket.new("api.example.com", 443)  # Allowed
-# tcp.socket.new("malicious.com", 80)   # Raises VSock::Middleware::ConnectionDenied
+tcp.socket.new("api.example.com", 443) # Allowed (unless it resolves to a blocked CIDR)
+# tcp.socket.new("127.0.0.1", 80)      # Raises VSock::Middleware::ConnectionDenied
+# tcp.socket.new("malicious.com", 80)  # Raises VSock::Middleware::ConnectionDenied
+```
+
+#### Unix Socket Path Filtering
+
+```crystal
+require "vsock"
+
+# Exact path allowlist
+exact_filter = VSock::Unix::Providers::Filtering.new(VSock::Unix::Providers::Memory.new) do |f|
+  f.allow_only_paths("/tmp/app.sock", "/var/run/metrics.sock")
+end
+
+# Directory prefix allowlist (canonicalizes paths and resolves symlinks)
+prefix_filter = VSock::Unix::Providers::Filtering.new(VSock::Unix::Providers::Memory.new) do |f|
+  f.allow_only_path_prefixes("/tmp/sandbox-sockets")
+  f.block_path("/tmp/sandbox-sockets/admin.sock")
+end
+
+unix = VSock::Unix::Network.new(prefix_filter)
+server = unix.server.new("/tmp/sandbox-sockets/worker.sock") # Allowed
+server.close
+# unix.server.new("/tmp/sandbox-sockets/admin.sock")         # Raises VSock::Middleware::ConnectionDenied
+# unix.server.new("/var/run/docker.sock")                    # Raises VSock::Middleware::ConnectionDenied
 ```
 
 #### Logging (Observability)
@@ -154,14 +223,19 @@ tcp.socket.new("api.example.com", 443)  # Allowed
 ```crystal
 require "vsock"
 
-provider = VSock::TCP::Providers::Logging.new(VSock::TCP::Providers::System.new)
-provider.log_io = STDERR
-provider.log_prefix = "[TCP]"
+provider = VSock::TCP::Providers::Logging.new(
+  VSock::TCP::Providers::System.new,
+  log_io: STDERR,
+  log_prefix: "[TCP]",
+)
 
 tcp = VSock::TCP::Network.new(provider)
-tcp.socket.new("example.com", 443)
-# Logs: [TCP] TCP CONNECT 93.184.216.34:443
-# Logs: [TCP] TCP CONNECTED
+socket = tcp.socket.new("example.com", 443)
+socket.close
+# Logs:
+# [TCP] RESOLVE example.com -> 93.184.216.34:0
+# [TCP] CONNECT 93.184.216.34:443
+# [TCP] CONNECTED to 93.184.216.34:443
 ```
 
 #### Latency (Simulation)
@@ -169,12 +243,22 @@ tcp.socket.new("example.com", 443)
 ```crystal
 require "vsock"
 
-provider = VSock::TCP::Providers::Latency.new(VSock::TCP::Providers::Memory.new)
-provider.connect_delay = 100.milliseconds
-provider.resolve_delay = 50.milliseconds
+provider = VSock::TCP::Providers::Latency.new(
+  VSock::TCP::Providers::Memory.new,
+  connect_delay: 100.milliseconds,
+  resolve_delay: 50.milliseconds,
+)
 
 tcp = VSock::TCP::Network.new(provider)
-tcp.socket.new("example.com", 80)  # Delayed by 150ms total
+server = tcp.server.new("127.0.0.1", 0)
+
+# Delayed by ~150ms total (50ms resolve of "localhost" + 100ms connect)
+client = tcp.socket.new("localhost", server.local_address.port)
+peer = server.accept
+
+client.close
+peer.close
+server.close
 ```
 
 #### Custom DNS Resolver
@@ -182,12 +266,13 @@ tcp.socket.new("example.com", 80)  # Delayed by 150ms total
 ```crystal
 require "vsock"
 
-provider = VSock::TCP::Providers::CustomResolver.new(VSock::TCP::Providers::System.new)
-provider.map_host("api.internal", "10.0.0.1")
-provider.map_host("db.internal", "10.0.0.2")
+provider = VSock::TCP::Providers::CustomResolver.new(VSock::TCP::Providers::System.new) do |r|
+  r.map_host("api.internal", "10.0.0.1")
+  r.map_host("db.internal", "10.0.0.2")
+end
 
 tcp = VSock::TCP::Network.new(provider)
-tcp.socket.new("api.internal", 443)  # Connects to 10.0.0.1:443
+tcp.socket.new("api.internal", 443) # Connects to 10.0.0.1:443
 ```
 
 ## Categories
@@ -196,9 +281,9 @@ tcp.socket.new("api.internal", 443)  # Connects to 10.0.0.1:443
 
 ```crystal
 # Factory methods
-tcp = VSock::TCP.system   # Real sockets
-tcp = VSock::TCP.memory   # In-memory virtual network
-tcp = VSock::TCP.memory(gateway)  # Shared gateway
+tcp = VSock::TCP.system          # Real sockets
+tcp = VSock::TCP.memory          # In-memory virtual network
+tcp = VSock::TCP.memory(gateway) # Shared gateway
 
 # Socket operations
 socket = tcp.socket.new("host", port)
@@ -256,30 +341,20 @@ Uses Crystal's built-in socket types and real OS networking:
 ### Memory Provider
 
 Simulates networking entirely in-process:
-- TCP connections use cross-connected in-memory buffers
-- UDP datagrams are routed through an internal gateway
+- TCP connections use cross-connected in-memory ring buffers (`SharedBuffer` / `LinkedSocket`)
+- UDP datagrams are routed through an internal `VSock::Memory::Gateway`
 - Unix sockets use virtual paths (no filesystem access)
-- DNS resolution is deterministic
+- DNS resolution is deterministic (`localhost` -> `127.0.0.1`, other hostnames -> `192.0.2.1`)
 
 Ideal for tests, fuzzing, and running untrusted code without real network access.
 
 ### Middleware Providers
 
-Each category has its own middleware implementations:
-- `Filtering` - Block hosts, ports, or paths
-- `Logging` - Log all operations
-- `Latency` - Simulate network delays
+Each category provides composable middleware:
+- `Filtering` - Block or allowlist hostnames, IPs, CIDR ranges, ports, private networks, or Unix paths
+- `Logging` - Log network operations to any `IO`
+- `Latency` - Simulate resolve/connect/accept/operation delays
 - `CustomResolver` - Override DNS resolution (TCP/UDP only)
-
-## Legacy API (Deprecated)
-
-The unified provider API is still available but deprecated:
-
-```crystal
-# Deprecated - use category-based API instead
-provider = VSock.system
-socket = provider.tcp_connect("example.com", 80)
-```
 
 ## Development
 
@@ -299,11 +374,11 @@ ameba
 
 ### Benchmarks
 
-See `benchmark/README.md`.
+See [benchmark/README.md](benchmark/README.md).
 
 ## Contributing
 
-1. Fork it
+1. Fork it (<https://github.com/virtual-io-cr/vsock/fork>)
 2. Create your feature branch (`git checkout -b my-new-feature`)
 3. Commit your changes (`git commit -am 'Add some feature'`)
 4. Push to the branch (`git push origin my-new-feature`)

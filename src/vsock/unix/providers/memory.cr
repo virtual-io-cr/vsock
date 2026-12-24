@@ -1,7 +1,13 @@
 require "../../memory/gateway"
 
 module VSock::Unix::Providers
-  # In-memory provider for testing (no actual file system or network I/O).
+  # In-memory Unix domain socket provider backed by `VSock::Memory::Gateway`
+  # (no filesystem or OS socket access).
+  #
+  # ```
+  # gateway = VSock::Memory::Gateway.new
+  # unix = VSock::Unix::Network.new(VSock::Unix::Providers::Memory.new(gateway))
+  # ```
   class Memory < Provider
     @gateway : VSock::Memory::Gateway
 

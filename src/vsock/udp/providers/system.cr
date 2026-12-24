@@ -1,5 +1,10 @@
 module VSock::UDP::Providers
-  # System provider that uses real Crystal sockets.
+  # System UDP provider delegating to Crystal's real `::UDPSocket` and
+  # `::Socket::Addrinfo.resolve`.
+  #
+  # ```
+  # udp = VSock::UDP::Network.new(VSock::UDP::Providers::System.new)
+  # ```
   class System < Provider
     def create(family : ::Socket::Family, bind_addr : ::Socket::IPAddress?) : IO
       socket = ::UDPSocket.new(family)

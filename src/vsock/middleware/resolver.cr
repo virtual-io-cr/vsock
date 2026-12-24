@@ -1,13 +1,20 @@
 require "sync/rw_lock"
 
 module VSock::Middleware
-  # Reusable DNS override core for custom hostname resolution.
-  # Include this module in DelegatingProvider subclasses.
+  # Reusable concurrency-safe DNS override core included by TCP and UDP
+  # `CustomResolver` middleware providers.
+  #
+  # ```
+  # resolver = VSock::TCP::Providers::CustomResolver.new(VSock::TCP::Providers::Memory.new) do |r|
+  #   r.map_host("api.internal", "10.0.0.1")
+  # end
+  # ```
   module ResolverCore
     @dns_overrides = {} of String => Array(::Socket::IPAddress)
     @resolver_lock = Sync::RWLock.new
 
-    # Map a hostname to specific IP addresses
+    # Maps `hostname` (case-insensitive, trailing dot ignored) to one or more
+    # `Socket::IPAddress` results. Returns `self` for chaining.
     def map_host(hostname : String, *addresses : ::Socket::IPAddress) : self
       key = hostname.strip.downcase.rstrip('.')
       @resolver_lock.write do
@@ -16,7 +23,8 @@ module VSock::Middleware
       self
     end
 
-    # Map a hostname to a specific IP address string
+    # Maps `hostname` to a single IP address string (and optional `port`).
+    # Returns `self` for chaining.
     def map_host(hostname : String, ip : String, port : Int32 = 0) : self
       key = hostname.strip.downcase.rstrip('.')
       @resolver_lock.write do

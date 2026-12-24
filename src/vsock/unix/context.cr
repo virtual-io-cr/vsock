@@ -1,8 +1,27 @@
 require "sync/rw_lock"
 
 module VSock::Unix
-  # Context mixin for transparent socket replacement.
-  # Include this module to shadow ::UNIXSocket and ::UNIXServer with virtual types.
+  # Context mixin for transparent Unix domain socket replacement.
+  #
+  # Including `VSock::Unix::Context` shadows `::UNIXSocket` and `::UNIXServer`
+  # and adds `self.unix`, `self.unix=`, and fiber-local `self.with_unix`.
+  #
+  # ```
+  # class IPCClient
+  #   include VSock::Unix::Context
+  #
+  #   def self.send_ping(path : String) : String?
+  #     UNIXSocket.open(path) { |s| s.puts("ping"); s.gets }
+  #   end
+  # end
+  #
+  # IPCClient.with_unix(VSock::Unix.memory) do
+  #   server = IPCClient::UNIXServer.new("/tmp/ipc.sock")
+  #   spawn { server.accept { |peer| peer.gets; peer.puts("pong") } }
+  #   IPCClient.send_ping("/tmp/ipc.sock") # => "pong"
+  #   server.close
+  # end
+  # ```
   module Context
     macro included
       @@_unix : VSock::Unix::Network?

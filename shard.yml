@@ -12,8 +12,8 @@ description: |
 authors:
   - Stephen Belanger <admin@stephenbelanger.com>
 
-homepage: https://github.com/stephenbelanger/vsock
-repository: https://github.com/stephenbelanger/vsock
+homepage: https://github.com/virtual-io-cr/vsock
+repository: https://github.com/virtual-io-cr/vsock
 
 crystal: ">= 1.11.0"
 

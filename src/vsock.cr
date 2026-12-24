@@ -13,47 +13,55 @@ require "./vsock/udp/udp"
 require "./vsock/unix/unix"
 require "./vsock/context"
 
-# VSock - Virtual Socket abstraction for Crystal
+# VSock - Virtual Socket abstraction for Crystal.
 #
-# Provides a pluggable socket provider system that allows:
-# - Testing with mock in-memory sockets
-# - Sandboxing with restricted providers
-# - Flexible network I/O routing
+# Provides a pluggable, sandbox-hardened socket provider system for TCP, UDP,
+# and Unix domain sockets that allows:
+# - Testing with in-memory virtual sockets (`VSock::TCP.memory`, `VSock::UDP.memory`, `VSock::Unix.memory`)
+# - Sandboxing with CIDR/IP/hostname/port/Unix-path filtering middleware
+# - Flexible network observability and simulation (logging, latency, custom DNS)
 #
-# Similar to VFS (Virtual File System), VSock provides an abstraction layer
-# over Crystal's socket types, enabling provider swapping without changing
-# application code.
-#
-# ## New Category-Based API (Recommended)
+# ## Category-Based API
 #
 # ```
+# require "vsock"
+#
 # # Use the Context mixin for transparent replacement
 # class MyApp
 #   include VSock::Context
 #
-#   # Configure providers (defaults to system)
-#   self.tcp = VSock::TCP.memory # Use memory for testing
+#   # Configure class-level default (defaults to system)
+#   self.tcp = VSock::TCP.memory
 #
 #   def run
-#     # TCPSocket here uses the configured provider
-#     socket = TCPSocket.new("example.com", 80)
+#     server = TCPServer.new("127.0.0.1", 0)
+#     client = TCPSocket.new("127.0.0.1", server.local_address.port)
+#     peer = server.accept
+#     client.puts "hello"
+#     peer.gets # => "hello"
+#     client.close
+#     peer.close
+#     server.close
 #   end
 # end
 #
 # # Or use categories directly
 # tcp = VSock::TCP.system
 # socket = tcp.socket.new("example.com", 80)
+# socket.close
 #
 # # Middleware stacking
 # provider = VSock::TCP::Providers::Logging.new(
 #   VSock::TCP::Providers::Filtering.new(
 #     VSock::TCP::Providers::Memory.new
-#   )
+#   ) do |filter|
+#     filter.block_private_networks!
+#     filter.block_port(25)
+#   end
 # )
 # tcp = VSock::TCP::Network.new(provider)
 # ```
 module VSock
+  # Shard version string.
   VERSION = "0.1.0"
-
-  # Legacy unified provider API removed.
 end

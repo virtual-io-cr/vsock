@@ -1,7 +1,13 @@
 require "../../middleware/latency"
 
 module VSock::UDP::Providers
-  # Latency simulation middleware for testing.
+  # Latency injection middleware for UDP operations.
+  #
+  # ```
+  # provider = VSock::UDP::Providers::Latency.new(VSock::UDP::Providers::Memory.new)
+  # provider.operation_delay = 10.milliseconds
+  # udp = VSock::UDP::Network.new(provider)
+  # ```
   class Latency < DelegatingProvider
     include Middleware::LatencyCore
 

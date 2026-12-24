@@ -1,8 +1,17 @@
 require "../../middleware/resolver"
 
 module VSock::TCP::Providers
-  # Custom resolver middleware for TCP connections.
-  # Overrides DNS resolution with custom mappings.
+  # Custom DNS resolver middleware for TCP connections.
+  #
+  # Overrides DNS lookups for mapped hostnames before falling back to the
+  # inner provider.
+  #
+  # ```
+  # provider = VSock::TCP::Providers::CustomResolver.new(VSock::TCP::Providers::System.new) do |r|
+  #   r.map_host("api.internal", "10.0.0.1")
+  # end
+  # tcp = VSock::TCP::Network.new(provider)
+  # ```
   class CustomResolver < DelegatingProvider
     include Middleware::ResolverCore
 

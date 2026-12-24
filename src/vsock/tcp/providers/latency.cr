@@ -1,8 +1,19 @@
 require "../../middleware/latency"
 
 module VSock::TCP::Providers
-  # Latency middleware for TCP connections.
-  # Injects artificial delays for testing.
+  # Latency injection middleware for TCP connections.
+  #
+  # Sleeps for the configured `connect_delay`, `resolve_delay`, and
+  # `accept_delay` durations before delegating to the inner provider.
+  #
+  # ```
+  # provider = VSock::TCP::Providers::Latency.new(
+  #   VSock::TCP::Providers::Memory.new,
+  #   connect_delay: 50.milliseconds,
+  #   resolve_delay: 25.milliseconds,
+  # )
+  # tcp = VSock::TCP::Network.new(provider)
+  # ```
   class Latency < DelegatingProvider
     include Middleware::LatencyCore
 

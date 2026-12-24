@@ -41,12 +41,12 @@ Memory+CustomResolver  41.55M ( 24.07ns) (± 1.51%)  64.0B/op      1.50× slower
 - `resolve (custom mapping)` - Test CustomResolver wrapper
 
 ### TCP Operations
-- `tcp_listen + close` - Create and close a TCP server
-- `tcp_connect + close` - Connect to server and close (System provider excluded due to port exhaustion)
+- `tcp.server.new(host, port) + close` - Create and close a TCP server
+- `tcp.socket.new(host, port) + close` - Connect to server and close (System provider excluded due to port exhaustion)
 
 ### UDP Operations
-- `udp_socket (unbound) + close` - Create unbound UDP socket
-- `udp_socket (bound) + close` - Create bound UDP socket
+- `udp.socket.new + close` - Create unbound UDP socket
+- `udp.socket.new(host, port) + close` - Create bound UDP socket
 - `udp send+receive small (1 KB)` - Send and receive 1KB datagram
 
 **Note:** TCP/UDP I/O benchmarks (data transfer) were excluded due to deadlock issues with real OS sockets in tight benchmark loops
@@ -116,14 +116,14 @@ The benchmarks show:
 - **Memory+CustomResolver**: 6-30ns (direct lookup or fallthrough)
 
 ### TCP Operations
-- **System tcp_listen**: 7-10µs (real OS socket creation)
-- **Memory tcp_listen**: 500-600ns (~15× faster)
-- **Memory tcp_connect**: 450-650ns (virtual network routing)
+- **System `tcp.server.new`**: 7-10µs (real OS socket creation)
+- **Memory `tcp.server.new`**: 500-600ns (~15× faster)
+- **Memory `tcp.socket.new`**: 450-650ns (virtual network routing)
 
 ### UDP Operations
-- **System udp_socket**: 3-10µs (real OS socket)
-- **Memory udp_socket**: 1.3-1.5µs (~2-7× faster)
-- **Memory udp send+receive**: 3-3.5µs (~20× faster than System)
+- **System `udp.socket.new`**: 3-10µs (real OS socket)
+- **Memory `udp.socket.new`**: 1.3-1.5µs (~2-7× faster)
+- **Memory UDP send+receive**: 3-3.5µs (~20× faster than System)
 
 ## Notes
 

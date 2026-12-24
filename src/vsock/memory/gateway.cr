@@ -2,14 +2,29 @@ require "sync/rw_lock"
 require "./linked_socket"
 
 module VSock::Memory
-  # Central routing for virtual network.
-  # Manages TCP listeners, UDP sockets, and Unix sockets for all Memory providers.
+  # Central in-memory virtual network router shared across `Memory` providers.
+  #
+  # Manages virtual TCP listeners, UDP sockets, Unix listeners, deterministic
+  # DNS resolution, and ephemeral port allocation without touching the OS
+  # network stack or filesystem.
+  #
+  # ```
+  # gateway = VSock::Memory::Gateway.new
+  # tcp = VSock::TCP.memory(gateway)
+  # udp = VSock::UDP.memory(gateway)
+  # unix = VSock::Unix.memory(gateway)
+  # ```
   class Gateway
-    DEFAULT_MAX_LISTENERS =  1024
-    EPHEMERAL_PORT_MIN    = 49152
-    EPHEMERAL_PORT_MAX    = 65535
+    # Default maximum number of concurrent TCP listeners, UDP sockets, or Unix listeners.
+    DEFAULT_MAX_LISTENERS = 1024
 
-    # Allocation-free value-type lookup key for address + port
+    # :nodoc:
+    EPHEMERAL_PORT_MIN = 49152
+
+    # :nodoc:
+    EPHEMERAL_PORT_MAX = 65535
+
+    # :nodoc:
     struct AddrKey
       getter address : String
       getter port : Int32
@@ -20,7 +35,7 @@ module VSock::Memory
       def_equals_and_hash @address, @port
     end
 
-    # TCP listener for accepting virtual connections
+    # :nodoc:
     class VirtualTCPListener < IO
       @address : ::Socket::IPAddress
       @pending : Channel(LinkedSocket)
@@ -97,7 +112,7 @@ module VSock::Memory
       end
     end
 
-    # Virtual UDP socket with inbox for datagrams
+    # :nodoc:
     class VirtualUDPSocket < IO
       MAX_DATAGRAM_SIZE = 65_507
 
@@ -176,7 +191,7 @@ module VSock::Memory
       end
     end
 
-    # Virtual Unix listener
+    # :nodoc:
     class VirtualUnixListener < IO
       @path : String
       @pending : Channel(LinkedSocket)
@@ -236,8 +251,13 @@ module VSock::Memory
       end
     end
 
+    # Maximum concurrent virtual TCP listeners permitted by this gateway.
     property max_tcp_listeners : Int32
+
+    # Maximum concurrent virtual UDP sockets permitted by this gateway.
     property max_udp_sockets : Int32
+
+    # Maximum concurrent virtual Unix listeners permitted by this gateway.
     property max_unix_listeners : Int32
 
     @tcp_listeners = {} of AddrKey => VirtualTCPListener
@@ -248,6 +268,7 @@ module VSock::Memory
     @unix_lock = Sync::RWLock.new
     @ephemeral_port = Atomic(Int32).new(EPHEMERAL_PORT_MIN)
 
+    # Creates a new isolated virtual network gateway with configurable listener limits.
     def initialize(
       @max_tcp_listeners : Int32 = DEFAULT_MAX_LISTENERS,
       @max_udp_sockets : Int32 = DEFAULT_MAX_LISTENERS,
@@ -255,7 +276,10 @@ module VSock::Memory
     )
     end
 
-    # DNS resolution for virtual network
+    # Deterministically resolves `hostname` on the virtual network:
+    # - IP literals are returned as-is
+    # - `"localhost"` resolves to `127.0.0.1`
+    # - Any other hostname resolves to `192.0.2.1` (RFC 5737 TEST-NET-1)
     def resolve(hostname : String) : Array(::Socket::IPAddress)
       # If it's already an IP address, return it as-is
       if ::Socket::IPAddress.valid?(hostname)

@@ -1,8 +1,29 @@
 require "sync/rw_lock"
 
 module VSock::UDP
-  # Context mixin for transparent socket replacement.
-  # Include this module to shadow ::UDPSocket with virtual type.
+  # Context mixin for transparent UDP socket replacement.
+  #
+  # Including `VSock::UDP::Context` shadows `::UDPSocket` and adds `self.udp`,
+  # `self.udp=`, and fiber-local `self.with_udp`.
+  #
+  # ```
+  # class Emitter
+  #   include VSock::UDP::Context
+  #
+  #   def self.emit(port : Int32)
+  #     UDPSocket.open { |s| s.send("ping", to: Socket::IPAddress.new("127.0.0.1", port)) }
+  #   end
+  # end
+  #
+  # Emitter.with_udp(VSock::UDP.memory) do
+  #   rx = Emitter::UDPSocket.new
+  #   rx.bind("127.0.0.1", 0)
+  #   Emitter.emit(rx.local_address.port)
+  #   msg, _ = rx.receive
+  #   msg # => "ping"
+  #   rx.close
+  # end
+  # ```
   module Context
     macro included
       @@_udp : VSock::UDP::Network?

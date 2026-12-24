@@ -1,6 +1,10 @@
 module VSock::TCP::Providers
-  # System provider that uses real Crystal sockets.
-  # Returns raw IO handles from the actual network stack.
+  # System TCP provider delegating to Crystal's real `::TCPSocket`,
+  # `::TCPServer`, and `::Socket::Addrinfo.resolve`.
+  #
+  # ```
+  # tcp = VSock::TCP::Network.new(VSock::TCP::Providers::System.new)
+  # ```
   class System < Provider
     def connect(addr : ::Socket::IPAddress, timeout : Time::Span?) : IO
       socket = ::TCPSocket.new(addr.family)

@@ -1,8 +1,16 @@
 require "../../memory/gateway"
 
 module VSock::TCP::Providers
-  # Memory provider that uses virtual sockets from Gateway.
-  # No actual network I/O - useful for testing.
+  # In-memory TCP provider backed by `VSock::Memory::Gateway`.
+  #
+  # Routes TCP connections through cross-connected `LinkedSocket` ring buffers
+  # with zero real network I/O.
+  #
+  # ```
+  # gateway = VSock::Memory::Gateway.new
+  # provider = VSock::TCP::Providers::Memory.new(gateway)
+  # tcp = VSock::TCP::Network.new(provider)
+  # ```
   class Memory < Provider
     @gateway : VSock::Memory::Gateway
 

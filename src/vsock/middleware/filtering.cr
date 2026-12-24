@@ -2,17 +2,30 @@ require "sync/rw_lock"
 
 module VSock::Middleware
   # Canonical representation of an IPv4 or IPv6 address.
-  # IPv4-mapped IPv6 addresses (::ffff:0:0/96) are automatically unwrapped to IPv4
-  # so filtering rules cannot be bypassed using mapped notation.
+  #
+  # IPv4-mapped IPv6 addresses (`::ffff:0:0/96`), bracketed literals
+  # (`[::1]`), and IPv6 zone IDs (`fe80::1%en0`) are normalized automatically
+  # so filtering rules cannot be bypassed via alternative IP notations.
+  #
+  # ```
+  # a = VSock::Middleware::CanonicalIP.parse?("127.0.0.1")
+  # b = VSock::Middleware::CanonicalIP.parse?("::ffff:127.0.0.1")
+  # a == b # => true
+  # ```
   struct CanonicalIP
+    # Raw address bytes (first 4 bytes used when `#v4?` is `true`, all 16 when IPv6).
     getter bytes : StaticArray(UInt8, 16)
+
+    # Returns `true` if this canonical address is IPv4 (including unwrapped `::ffff:0:0/96`).
     getter? v4 : Bool
 
+    # Creates a `CanonicalIP` from raw bytes and address-family flag.
     def initialize(@bytes : StaticArray(UInt8, 16), @v4 : Bool)
     end
 
     def_equals_and_hash @bytes, @v4
 
+    # :nodoc:
     def self.from_v4(fields : UInt8[4]) : CanonicalIP
       bytes = StaticArray(UInt8, 16).new(0_u8)
       bytes[0] = fields[0]
@@ -22,15 +35,24 @@ module VSock::Middleware
       CanonicalIP.new(bytes, true)
     end
 
+    # :nodoc:
     def self.ipv4_mapped_v6?(v6 : UInt16[8]) : Bool
       (0..4).all? { |i| v6[i] == 0_u16 } && v6[5] == 0xffff_u16
     end
 
+    # :nodoc:
     def self.strip_brackets(host : String) : String
       clean = host.strip
       clean.starts_with?('[') && clean.ends_with?(']') ? clean[1...-1] : clean
     end
 
+    # Parses an IPv4 or IPv6 literal string into a `CanonicalIP`, or returns `nil`
+    # if `host` is not a valid IP literal (e.g. a DNS hostname).
+    #
+    # ```
+    # VSock::Middleware::CanonicalIP.parse?("[::1]").not_nil!.v4? # => false
+    # VSock::Middleware::CanonicalIP.parse?("example.com")        # => nil
+    # ```
     def self.parse?(host : String) : CanonicalIP?
       clean = strip_brackets(host)
       if zone_idx = clean.index('%')
@@ -68,14 +90,27 @@ module VSock::Middleware
     end
   end
 
-  # CIDR prefix matcher for IPv4 and IPv6 addresses.
+  # CIDR prefix matcher for IPv4 and IPv6 addresses (including IPv4-mapped IPv6).
+  #
+  # ```
+  # cidr = VSock::Middleware::CIDR.parse?("10.0.0.0/8").not_nil!
+  # cidr.matches?(VSock::Middleware::CanonicalIP.parse?("10.1.2.3").not_nil!)        # => true
+  # cidr.matches?(VSock::Middleware::CanonicalIP.parse?("::ffff:10.1.2.3").not_nil!) # => true
+  # cidr.matches?(VSock::Middleware::CanonicalIP.parse?("192.168.1.1").not_nil!)     # => false
+  # ```
   struct CIDR
+    # Canonical network address.
     getter network : CanonicalIP
+
+    # Prefix length in bits (`0..32` for IPv4, `0..128` for IPv6).
     getter prefix_len : Int32
 
+    # Creates a `CIDR` from a canonical `network` and `prefix_len`.
     def initialize(@network : CanonicalIP, @prefix_len : Int32)
     end
 
+    # Parses a CIDR range (e.g. `"10.0.0.0/8"`, `"fc00::/7"`) or bare IP
+    # address (treated as `/32` or `/128`). Returns `nil` if `spec` is invalid.
     def self.parse?(spec : String) : CIDR?
       clean = spec.strip
       if slash_idx = clean.index('/')
@@ -111,6 +146,7 @@ module VSock::Middleware
       v6 ? CanonicalIP.ipv4_mapped_v6?(v6) : false
     end
 
+    # Returns `true` if `ip` falls within this CIDR prefix.
     def matches?(ip : CanonicalIP) : Bool
       return false unless @network.v4? == ip.v4?
 
@@ -130,9 +166,22 @@ module VSock::Middleware
     end
   end
 
-  # Thread-safe filtering rules for host/IP/CIDR/port/path blocking and allowlisting.
-  # Uses Sync::RWLock (shared read lock on hot-path checks, exclusive write lock on mutation).
+  # Concurrency-safe filtering rules for host/IP/CIDR/port/path blocking and allowlisting.
+  #
+  # Included by `VSock::TCP::Providers::Filtering`, `VSock::UDP::Providers::Filtering`,
+  # and `VSock::Unix::Providers::Filtering`. Uses `Sync::RWLock` (shared read lock
+  # on hot-path checks, exclusive write lock on rule updates).
+  #
+  # ```
+  # filter = VSock::TCP::Providers::Filtering.new(VSock::TCP::Providers::Memory.new) do |f|
+  #   f.block_private_networks!
+  #   f.block_port(25)
+  #   f.allow_only_hosts("api.example.com", "203.0.113.0/24")
+  # end
+  # ```
   module FilteringRules
+    # Built-in IPv4 and IPv6 private, loopback, link-local, CGNAT, multicast,
+    # and reserved CIDR blocks enforced by `#block_private_networks!`.
     PRIVATE_NETWORK_CIDRS = [
       # IPv4 private, loopback, link-local, CGNAT, unspecified, multicast, reserved
       "0.0.0.0/8",
@@ -164,7 +213,12 @@ module VSock::Middleware
     @allowed_paths : Set(String)? = nil
     @allowed_path_prefixes : Array(String)? = nil
 
-    # Block connections to a specific hostname, IP address, or CIDR range
+    # Blocks connections to a specific hostname, IP address, or CIDR range.
+    # Returns `self` for chaining.
+    #
+    # ```
+    # filter.block_host("malicious.com").block_host("10.0.0.0/8")
+    # ```
     def block_host(host : String) : self
       @rules_lock.write do
         if cidr = CIDR.parse?(host)
@@ -176,8 +230,9 @@ module VSock::Middleware
       self
     end
 
-    # Block all private, loopback, link-local, CGNAT, multicast, and reserved networks
-    # (both IPv4 and IPv6, including IPv4-mapped IPv6).
+    # Blocks all private, loopback, link-local, CGNAT, multicast, and reserved
+    # IPv4 and IPv6 networks (`PRIVATE_NETWORK_CIDRS`, including IPv4-mapped IPv6).
+    # Returns `self` for chaining.
     def block_private_networks! : self
       @rules_lock.write do
         PRIVATE_NETWORK_CIDRS.each do |spec|
@@ -189,7 +244,7 @@ module VSock::Middleware
       self
     end
 
-    # Block connections to a specific port
+    # Blocks connections or binds targeting `port`. Returns `self` for chaining.
     def block_port(port : Int32) : self
       @rules_lock.write do
         @blocked_ports << port
@@ -197,7 +252,8 @@ module VSock::Middleware
       self
     end
 
-    # Block connections to a specific path (for Unix sockets)
+    # Blocks Unix socket operations targeting `path` (canonicalized with symlink
+    # resolution). Returns `self` for chaining.
     def block_path(path : String) : self
       canon = canonicalize_path(path)
       @rules_lock.write do
@@ -206,7 +262,13 @@ module VSock::Middleware
       self
     end
 
-    # Only allow connections to specified hostnames, IP addresses, or CIDR ranges
+    # Enables allowlist mode so only connections to the specified hostnames, IP
+    # addresses, or CIDR ranges are permitted (block rules still take precedence).
+    # Returns `self` for chaining.
+    #
+    # ```
+    # filter.allow_only_hosts("api.example.com", "203.0.113.0/24")
+    # ```
     def allow_only_hosts(*hosts : String) : self
       @rules_lock.write do
         @allowlist_active = true
@@ -224,7 +286,12 @@ module VSock::Middleware
       self
     end
 
-    # Only allow connections to exact Unix socket paths
+    # Enables Unix socket exact-path allowlisting (paths are canonicalized).
+    # Returns `self` for chaining.
+    #
+    # ```
+    # filter.allow_only_paths("/tmp/app.sock")
+    # ```
     def allow_only_paths(*paths : String) : self
       canon_set = Set(String).new
       paths.each { |path| canon_set << canonicalize_path(path) }
@@ -234,7 +301,12 @@ module VSock::Middleware
       self
     end
 
-    # Only allow Unix socket paths under one of the specified directory prefixes
+    # Enables Unix socket directory-prefix allowlisting (prefixes are
+    # canonicalized with symlink resolution). Returns `self` for chaining.
+    #
+    # ```
+    # filter.allow_only_path_prefixes("/tmp/sandbox-sockets")
+    # ```
     def allow_only_path_prefixes(*prefixes : String) : self
       canon_prefixes = prefixes.map do |prefix|
         canon = canonicalize_path(prefix)
@@ -436,7 +508,8 @@ module VSock::Middleware
     end
   end
 
-  # Exception raised when a connection is denied by filtering rules
+  # Raised when a resolve, connect, bind, send, or Unix path operation is
+  # rejected by `FilteringRules`.
   class ConnectionDenied < Exception
   end
 end

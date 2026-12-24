@@ -1,7 +1,18 @@
 require "../../middleware/filtering"
 
 module VSock::Unix::Providers
-  # Filtering middleware for blocking/allowlisting Unix socket paths.
+  # Filtering middleware for Unix domain socket path sandboxing.
+  #
+  # Enforces canonicalized `#block_path`, `#allow_only_paths`, and
+  # `#allow_only_path_prefixes` rules on `#connect`, `#bind`, and `#send`.
+  #
+  # ```
+  # provider = VSock::Unix::Providers::Filtering.new(VSock::Unix::Providers::Memory.new) do |f|
+  #   f.allow_only_path_prefixes("/tmp/sandbox")
+  #   f.block_path("/tmp/sandbox/admin.sock")
+  # end
+  # unix = VSock::Unix::Network.new(provider)
+  # ```
   class Filtering < DelegatingProvider
     include Middleware::FilteringRules
 

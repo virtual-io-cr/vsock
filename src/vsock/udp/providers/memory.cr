@@ -1,7 +1,13 @@
 require "../../memory/gateway"
 
 module VSock::UDP::Providers
-  # In-memory provider for testing (no actual network I/O).
+  # In-memory UDP provider routing datagrams through `VSock::Memory::Gateway`
+  # with no OS network I/O.
+  #
+  # ```
+  # gateway = VSock::Memory::Gateway.new
+  # udp = VSock::UDP::Network.new(VSock::UDP::Providers::Memory.new(gateway))
+  # ```
   class Memory < Provider
     @gateway : VSock::Memory::Gateway
 

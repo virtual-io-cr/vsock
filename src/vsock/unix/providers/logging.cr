@@ -1,7 +1,14 @@
 require "../../middleware/logging"
 
 module VSock::Unix::Providers
-  # Logging middleware for debugging.
+  # Logging middleware for Unix domain socket operations (`CONNECT`, `PAIR`, `BIND`, `ACCEPT`).
+  #
+  # ```
+  # provider = VSock::Unix::Providers::Logging.new(VSock::Unix::Providers::Memory.new)
+  # provider.log_io = STDERR
+  # provider.log_prefix = "[UNIX]"
+  # unix = VSock::Unix::Network.new(provider)
+  # ```
   class Logging < DelegatingProvider
     include Middleware::LoggingCore
 

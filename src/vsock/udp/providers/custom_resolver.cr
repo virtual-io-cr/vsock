@@ -1,7 +1,13 @@
 require "../../middleware/resolver"
 
 module VSock::UDP::Providers
-  # Custom DNS resolver middleware.
+  # Custom DNS resolver middleware for UDP operations.
+  #
+  # ```
+  # provider = VSock::UDP::Providers::CustomResolver.new(VSock::UDP::Providers::Memory.new)
+  # provider.map_host("metrics.internal", "10.0.0.5")
+  # udp = VSock::UDP::Network.new(provider)
+  # ```
   class CustomResolver < DelegatingProvider
     include Middleware::ResolverCore
 

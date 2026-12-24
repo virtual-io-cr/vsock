@@ -1,7 +1,18 @@
 require "../../middleware/filtering"
 
 module VSock::UDP::Providers
-  # Filtering middleware for blocking hosts/IPs/CIDRs/ports on UDP operations.
+  # Filtering middleware for UDP operations.
+  #
+  # Enforces hostname, IP, CIDR, private network, and port rules on `#resolve`,
+  # `#create` (bind), `#send`, `#join_group`, and `#set_broadcast`.
+  #
+  # ```
+  # provider = VSock::UDP::Providers::Filtering.new(VSock::UDP::Providers::Memory.new) do |f|
+  #   f.block_private_networks!
+  #   f.block_port(53)
+  # end
+  # udp = VSock::UDP::Network.new(provider)
+  # ```
   class Filtering < DelegatingProvider
     include Middleware::FilteringRules
 

@@ -1,7 +1,22 @@
 module VSock::UDP
-  # Virtual UDP socket wrapper implementing IO protocol.
-  # Wraps a raw IO handle from the provider and delegates operations to it.
+  # Virtual UDP socket wrapper implementing `IO` with API parity to `::UDPSocket`.
+  #
+  # Supports `#bind`, `#connect`, `#send`, `#receive`, timeouts, broadcast, and
+  # multicast options through a `VSock::UDP::Provider`.
+  #
+  # ```
+  # udp = VSock::UDP.memory
+  # s1 = udp.socket.new
+  # s1.bind("127.0.0.1", 0)
+  # s2 = udp.socket.new
+  # s2.send("hello", to: s1.local_address)
+  # payload, _sender = s1.receive
+  # payload # => "hello"
+  # s1.close
+  # s2.close
+  # ```
   class Socket < IO
+    # Maximum IPv4 UDP datagram payload size in bytes.
     MAX_DATAGRAM_SIZE = 65_507
 
     @provider : Provider
@@ -14,7 +29,7 @@ module VSock::UDP
     @write_timeout : Time::Span? = nil
     @multicast_interface : UInt32 = 0_u32
 
-    # Internal constructor - used by SocketProxy
+    # :nodoc:
     protected def initialize(@provider : Provider, @family : ::Socket::Family = ::Socket::Family::INET,
                              @io : IO? = nil, @local_addr : ::Socket::IPAddress? = nil)
     end

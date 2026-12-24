@@ -1,13 +1,28 @@
 module VSock::TCP
-  # Virtual TCP server wrapper.
-  # Wraps a raw listener IO handle from the provider.
+  # Virtual TCP server wrapper with API parity to `::TCPServer`.
+  #
+  # Wraps a listener handle returned by a `VSock::TCP::Provider` and yields
+  # accepted connections as `VSock::TCP::Socket` instances.
+  #
+  # ```
+  # tcp = VSock::TCP.memory
+  # tcp.server.open("127.0.0.1", 0) do |server|
+  #   port = server.local_address.port
+  #   client = tcp.socket.new("127.0.0.1", port)
+  #   server.accept do |peer|
+  #     client.puts "hi"
+  #     peer.gets # => "hi"
+  #   end
+  #   client.close
+  # end
+  # ```
   class Server
     @provider : Provider
     @listener : IO?
     @local_addr : ::Socket::IPAddress?
     @closed = Atomic(Bool).new(false)
 
-    # Internal constructor - used by ServerProxy
+    # :nodoc:
     protected def initialize(@provider : Provider, @listener : IO? = nil,
                              @local_addr : ::Socket::IPAddress? = nil)
     end

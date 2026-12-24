@@ -1,8 +1,16 @@
 require "./shared_buffer"
 
 module VSock::Memory
-  # Bidirectional mock socket using cross-connected SharedBuffers.
-  # Data written to one socket is read from the paired socket.
+  # Bidirectional in-memory socket backed by a pair of cross-connected
+  # `SharedBuffer` ring buffers, with half-close and read/write timeout support.
+  #
+  # ```
+  # a, b = VSock::Memory::LinkedSocket.create_pair
+  # a.puts "ping"
+  # b.gets # => "ping"
+  # a.close
+  # b.close
+  # ```
   class LinkedSocket < IO
     @write_buffer : SharedBuffer
     @read_buffer : SharedBuffer

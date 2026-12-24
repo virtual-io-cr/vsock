@@ -2,7 +2,18 @@ require "../../middleware/logging"
 
 module VSock::TCP::Providers
   # Logging middleware for TCP connections.
-  # Logs all network operations.
+  #
+  # Emits structured log lines for `RESOLVE`, `CONNECT`/`CONNECTED`,
+  # `BIND`/`BOUND`, and `ACCEPT`/`ACCEPTED` operations.
+  #
+  # ```
+  # provider = VSock::TCP::Providers::Logging.new(
+  #   VSock::TCP::Providers::Memory.new,
+  #   log_io: STDERR,
+  #   log_prefix: "[TCP]",
+  # )
+  # tcp = VSock::TCP::Network.new(provider)
+  # ```
   class Logging < DelegatingProvider
     include Middleware::LoggingCore
 

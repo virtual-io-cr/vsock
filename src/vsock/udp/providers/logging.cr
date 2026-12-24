@@ -1,7 +1,14 @@
 require "../../middleware/logging"
 
 module VSock::UDP::Providers
-  # Logging middleware for debugging.
+  # Logging middleware for UDP operations (`BIND`, `CREATE`, `SEND`, `RECEIVE`, `RESOLVE`).
+  #
+  # ```
+  # provider = VSock::UDP::Providers::Logging.new(VSock::UDP::Providers::Memory.new)
+  # provider.log_io = STDERR
+  # provider.log_prefix = "[UDP]"
+  # udp = VSock::UDP::Network.new(provider)
+  # ```
   class Logging < DelegatingProvider
     include Middleware::LoggingCore
 

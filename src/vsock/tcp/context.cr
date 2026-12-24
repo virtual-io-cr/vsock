@@ -1,8 +1,27 @@
 require "sync/rw_lock"
 
 module VSock::TCP
-  # Context mixin for transparent socket replacement.
-  # Include this module to shadow ::TCPSocket and ::TCPServer with virtual types.
+  # Context mixin for transparent TCP socket replacement.
+  #
+  # Including `VSock::TCP::Context` shadows `::TCPSocket` and `::TCPServer`
+  # and adds `self.tcp`, `self.tcp=`, and fiber-local `self.with_tcp`.
+  #
+  # ```
+  # class Client
+  #   include VSock::TCP::Context
+  #
+  #   def self.ping(port : Int32) : String?
+  #     TCPSocket.open("127.0.0.1", port) { |s| s.puts("ping"); s.gets }
+  #   end
+  # end
+  #
+  # Client.with_tcp(VSock::TCP.memory) do
+  #   server = Client::TCPServer.new("127.0.0.1", 0)
+  #   spawn { server.accept { |peer| peer.gets; peer.puts("pong") } }
+  #   Client.ping(server.local_address.port) # => "pong"
+  #   server.close
+  # end
+  # ```
   module Context
     macro included
       @@_tcp : VSock::TCP::Network?
