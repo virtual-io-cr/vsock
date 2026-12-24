@@ -16,10 +16,12 @@ module VSock::UDP::Providers
   class Filtering < DelegatingProvider
     include Middleware::FilteringRules
 
+    # Wraps `inner` with an initially empty set of UDP filtering rules.
     def initialize(inner : Provider)
       super(inner)
     end
 
+    # Wraps `inner` and yields `self` to configure host, CIDR, and port rules.
     def initialize(inner : Provider, & : Filtering ->)
       super(inner)
       yield self

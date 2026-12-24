@@ -17,6 +17,7 @@ module VSock::TCP::Providers
   class Logging < DelegatingProvider
     include Middleware::LoggingCore
 
+    # Wraps `inner` and logs TCP provider operations to `log_io` with `log_prefix`.
     def initialize(inner : Provider, @log_io : IO = STDOUT, @log_prefix : String = "[VSock::TCP]")
       super(inner)
     end

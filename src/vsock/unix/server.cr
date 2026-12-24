@@ -33,6 +33,7 @@ module VSock::Unix
       @type = type
     end
 
+    # Accepts the next incoming connection, blocking until one arrives, and returns a `Socket`.
     def accept : Socket
       raise IO::Error.new("Server is closed") if @closed.get(:acquire)
       listener = @listener || raise ::Socket::Error.new("Not listening")
@@ -40,6 +41,7 @@ module VSock::Unix
       Socket.new(@provider, client_io, @path, @type)
     end
 
+    # Non-blocking accept; returns the next pending `Socket`, or `nil` if none is queued or closed.
     def accept? : Socket?
       return if @closed.get(:acquire)
       listener = @listener || raise ::Socket::Error.new("Not listening")
@@ -48,6 +50,7 @@ module VSock::Unix
       Socket.new(@provider, client_io, @path, @type)
     end
 
+    # Accepts the next incoming connection, yields it to the block, and closes it automatically.
     def accept(& : Socket ->) : Nil
       socket = accept
       begin
@@ -57,6 +60,7 @@ module VSock::Unix
       end
     end
 
+    # Non-blocking accept that yields the connection (if available) and closes it automatically.
     def accept?(& : Socket ->) : Nil
       if socket = accept?
         begin
@@ -69,6 +73,7 @@ module VSock::Unix
 
     # --- Address Methods ---
 
+    # Returns the filesystem path this Unix server is bound to (or `""` if unbound).
     def path : String
       if listener = @listener.as?(::UNIXServer)
         listener.path || ""
@@ -77,6 +82,7 @@ module VSock::Unix
       end
     end
 
+    # Returns the local `Socket::UNIXAddress` this server is bound to.
     def local_address : ::Socket::UNIXAddress
       if listener = @listener.as?(::UNIXServer)
         listener.local_address
@@ -87,18 +93,21 @@ module VSock::Unix
 
     # --- Socket Type ---
 
+    # Returns the `Socket::Type` (`STREAM`, `DGRAM`, etc.) of this server.
     def type : ::Socket::Type
       @type
     end
 
     # --- Lifecycle ---
 
+    # Closes the underlying Unix domain listener.
     def close : Nil
       return if @closed.swap(true, :acquire_release)
       @listener.try &.close
       @listener = nil
     end
 
+    # Returns `true` if this server or its underlying listener has been closed.
     def closed? : Bool
       @closed.get(:acquire) || (@listener.try(&.closed?) || false)
     end

@@ -75,6 +75,7 @@ module VSock::TCP
       end
     end
 
+    # Returns the local `Socket::IPAddress` this server is bound to, raising `Socket::Error` if unbound.
     def local_address : ::Socket::IPAddress
       if listener = @listener
         if tcp = listener.as?(::TCPServer)
@@ -86,12 +87,14 @@ module VSock::TCP
       @local_addr || raise ::Socket::Error.new("Not bound")
     end
 
+    # Closes the underlying listener and releases its bound address.
     def close : Nil
       return if @closed.swap(true, :acquire_release)
       @listener.try &.close
       @listener = nil
     end
 
+    # Returns `true` if this server or its underlying listener has been closed.
     def closed? : Bool
       @closed.get(:acquire) || (@listener.try(&.closed?) || false)
     end

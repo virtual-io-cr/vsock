@@ -1,8 +1,10 @@
 module VSock::UDP::Providers
   # Base class for middleware providers that delegate to an inner provider.
   abstract class DelegatingProvider < Provider
+    # Wrapped inner UDP provider to which operations are delegated.
     getter inner : Provider
 
+    # Creates a delegating UDP middleware wrapping `inner`.
     def initialize(@inner : Provider)
     end
 

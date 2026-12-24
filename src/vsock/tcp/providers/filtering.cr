@@ -17,10 +17,12 @@ module VSock::TCP::Providers
   class Filtering < DelegatingProvider
     include Middleware::FilteringRules
 
+    # Wraps `inner` with an initially empty set of TCP filtering rules.
     def initialize(inner : Provider)
       super(inner)
     end
 
+    # Wraps `inner` and yields `self` to configure host, CIDR, and port rules.
     def initialize(inner : Provider, & : Filtering ->)
       super(inner)
       yield self

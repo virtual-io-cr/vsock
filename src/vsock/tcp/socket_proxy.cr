@@ -4,6 +4,7 @@ module VSock::TCP
   class SocketProxy
     @provider : Provider
 
+    # Creates a `SocketProxy` backed by `provider`.
     def initialize(@provider : Provider)
     end
 

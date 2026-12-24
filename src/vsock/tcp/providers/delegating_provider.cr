@@ -3,8 +3,10 @@ module VSock::TCP::Providers
   # Delegates all operations to @inner by default.
   # Subclasses override only the methods they need to intercept.
   abstract class DelegatingProvider < Provider
+    # Wrapped inner TCP provider to which operations are delegated.
     getter inner : Provider
 
+    # Creates a delegating TCP middleware wrapping `inner`.
     def initialize(@inner : Provider)
     end
 

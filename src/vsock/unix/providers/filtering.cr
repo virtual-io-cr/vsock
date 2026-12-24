@@ -16,10 +16,12 @@ module VSock::Unix::Providers
   class Filtering < DelegatingProvider
     include Middleware::FilteringRules
 
+    # Wraps `inner` with an initially empty set of Unix socket path filtering rules.
     def initialize(inner : Provider)
       super(inner)
     end
 
+    # Wraps `inner` and yields `self` to configure blocked or allowlisted socket paths.
     def initialize(inner : Provider, & : Filtering ->)
       super(inner)
       yield self

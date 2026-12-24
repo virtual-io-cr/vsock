@@ -1,6 +1,9 @@
 require "sync/rw_lock"
 require "./linked_socket"
 
+# In-memory virtual networking primitives (`Gateway`, `LinkedSocket`, and `SharedBuffer`)
+# powering `VSock::TCP::Providers::Memory`, `VSock::UDP::Providers::Memory`, and
+# `VSock::Unix::Providers::Memory`.
 module VSock::Memory
   # Central in-memory virtual network router shared across `Memory` providers.
   #
@@ -306,6 +309,8 @@ module VSock::Memory
 
     # --- TCP Operations ---
 
+    # Binds a virtual TCP listener on `address` (allocating an ephemeral port when
+    # `address.port == 0`) with the given connection queue `backlog`.
     def bind_tcp(address : ::Socket::IPAddress, backlog : Int32 = 128) : VirtualTCPListener
       @tcp_lock.write do
         if @tcp_listeners.size >= @max_tcp_listeners
@@ -330,6 +335,8 @@ module VSock::Memory
       end
     end
 
+    # Unregisters the virtual TCP listener bound at `address`.
+    # If `listener` is provided, only removes the entry if it matches that listener.
     def unbind_tcp(address : ::Socket::IPAddress, listener : VirtualTCPListener? = nil) : Nil
       key = AddrKey.new(address.address, address.port)
       @tcp_lock.write do
@@ -339,6 +346,8 @@ module VSock::Memory
       end
     end
 
+    # Connects to a virtual TCP listener bound at `target` (or matching wildcard
+    # `0.0.0.0` / `::`) and returns the `{client_socket, server_socket}` pair.
     def connect_tcp(
       target : ::Socket::IPAddress,
       timeout : Time::Span? = nil,
@@ -396,6 +405,8 @@ module VSock::Memory
 
     # --- UDP Operations ---
 
+    # Binds a virtual UDP socket on `address` (allocating an ephemeral port when
+    # `address.port == 0`) with the given datagram inbox `buffer_size`.
     def bind_udp(address : ::Socket::IPAddress, buffer_size : Int32 = 128) : VirtualUDPSocket
       @udp_lock.write do
         if @udp_sockets.size >= @max_udp_sockets
@@ -420,6 +431,8 @@ module VSock::Memory
       end
     end
 
+    # Unregisters the virtual UDP socket bound at `address`.
+    # If `socket` is provided, only removes the entry if it matches that socket.
     def unbind_udp(address : ::Socket::IPAddress, socket : VirtualUDPSocket? = nil) : Nil
       key = AddrKey.new(address.address, address.port)
       @udp_lock.write do
@@ -429,6 +442,8 @@ module VSock::Memory
       end
     end
 
+    # Routes a UDP datagram `data` from `from` to the virtual socket bound at `to`.
+    # Returns `true` if a destination socket was found, or `false` if silently dropped.
     def route_udp(data : Bytes, from : ::Socket::IPAddress, to : ::Socket::IPAddress) : Bool
       if socket = find_udp_socket(to)
         datagram = UDPDatagram.new(data.dup, from)
@@ -468,6 +483,7 @@ module VSock::Memory
 
     # --- Unix Operations ---
 
+    # Binds a virtual Unix domain listener at `path` with the given `backlog`.
     def bind_unix(path : String, backlog : Int32 = 128) : VirtualUnixListener
       @unix_lock.write do
         if @unix_listeners.size >= @max_unix_listeners
@@ -484,6 +500,8 @@ module VSock::Memory
       end
     end
 
+    # Unregisters the virtual Unix domain listener bound at `path`.
+    # If `listener` is provided, only removes the entry if it matches that listener.
     def unbind_unix(path : String, listener : VirtualUnixListener? = nil) : Nil
       @unix_lock.write do
         if listener.nil? || @unix_listeners[path]? == listener
@@ -492,6 +510,8 @@ module VSock::Memory
       end
     end
 
+    # Connects to the virtual Unix domain listener at `path` and returns the
+    # `{client_socket, server_socket}` pair.
     def connect_unix(path : String) : {LinkedSocket, LinkedSocket}
       listener = @unix_lock.read { @unix_listeners[path]? }
       raise IO::Error.new("Connection refused: #{path}") unless listener
@@ -508,6 +528,7 @@ module VSock::Memory
       {client_socket, server_socket}
     end
 
+    # Creates an unnamed pair of cross-connected virtual Unix domain sockets.
     def create_unix_pair : {LinkedSocket, LinkedSocket}
       LinkedSocket.create_pair
     end

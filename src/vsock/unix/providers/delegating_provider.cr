@@ -1,8 +1,12 @@
+# Built-in Unix domain socket provider implementations (`System`, `Memory`) and
+# composable middleware wrappers (`Filtering`, `Latency`, `Logging`).
 module VSock::Unix::Providers
   # Base class for middleware providers that delegate to an inner provider.
   abstract class DelegatingProvider < Provider
+    # Wrapped inner Unix provider to which operations are delegated.
     getter inner : Provider
 
+    # Creates a delegating Unix middleware wrapping `inner`.
     def initialize(@inner : Provider)
     end
 

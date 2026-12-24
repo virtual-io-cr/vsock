@@ -1,5 +1,7 @@
 require "../../middleware/resolver"
 
+# Built-in TCP provider implementations (`System`, `Memory`) and composable
+# middleware wrappers (`Filtering`, `Latency`, `Logging`, `CustomResolver`).
 module VSock::TCP::Providers
   # Custom DNS resolver middleware for TCP connections.
   #
@@ -15,10 +17,12 @@ module VSock::TCP::Providers
   class CustomResolver < DelegatingProvider
     include Middleware::ResolverCore
 
+    # Wraps `inner` with an initially empty custom host mapping table.
     def initialize(inner : Provider)
       super(inner)
     end
 
+    # Wraps `inner` and yields `self` to configure host mappings.
     def initialize(inner : Provider, & : CustomResolver ->)
       super(inner)
       yield self

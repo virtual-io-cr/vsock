@@ -64,6 +64,7 @@ module VSock::Unix
 
     # --- Timeouts ---
 
+    # Returns the read timeout configured on this Unix socket, or `nil` if none is set.
     def read_timeout : Time::Span?
       if io = @io.as?(::UNIXSocket)
         io.read_timeout
@@ -74,6 +75,7 @@ module VSock::Unix
       end
     end
 
+    # Sets the read timeout for blocking read operations on this Unix socket.
     def read_timeout=(timeout : Time::Span?) : Time::Span?
       @read_timeout = timeout
       if io = @io.as?(::UNIXSocket)
@@ -84,6 +86,7 @@ module VSock::Unix
       timeout
     end
 
+    # Returns the write timeout configured on this Unix socket, or `nil` if none is set.
     def write_timeout : Time::Span?
       if io = @io.as?(::UNIXSocket)
         io.write_timeout
@@ -94,6 +97,7 @@ module VSock::Unix
       end
     end
 
+    # Sets the write timeout for blocking write operations on this Unix socket.
     def write_timeout=(timeout : Time::Span?) : Time::Span?
       @write_timeout = timeout
       if io = @io.as?(::UNIXSocket)
@@ -106,6 +110,7 @@ module VSock::Unix
 
     # --- Address Methods ---
 
+    # Returns the filesystem path associated with this Unix socket (or `""` for unnamed pairs).
     def path : String
       if io = @io.as?(::UNIXSocket)
         io.path || ""
@@ -114,6 +119,7 @@ module VSock::Unix
       end
     end
 
+    # Returns the local `Socket::UNIXAddress` of this socket.
     def local_address : ::Socket::UNIXAddress
       if io = @io.as?(::UNIXSocket)
         io.local_address
@@ -122,6 +128,7 @@ module VSock::Unix
       end
     end
 
+    # Returns the remote peer `Socket::UNIXAddress` of this socket.
     def remote_address : ::Socket::UNIXAddress
       if io = @io.as?(::UNIXSocket)
         io.remote_address
@@ -132,25 +139,30 @@ module VSock::Unix
 
     # --- Socket Type ---
 
+    # Returns the `Socket::Type` (`STREAM`, `DGRAM`, etc.) of this socket.
     def type : ::Socket::Type
       @type
     end
 
     # --- Socket Options ---
 
+    # Returns the `SO_RCVBUF` receive buffer size in bytes (`0` for non-OS sockets).
     def recv_buffer_size : Int32
       @io.as?(::UNIXSocket).try(&.recv_buffer_size) || 0
     end
 
+    # Sets the `SO_RCVBUF` receive buffer size in bytes on the underlying Unix socket.
     def recv_buffer_size=(val : Int32) : Int32
       @io.as?(::UNIXSocket).try(&.recv_buffer_size=(val))
       val
     end
 
+    # Returns the `SO_SNDBUF` send buffer size in bytes (`0` for non-OS sockets).
     def send_buffer_size : Int32
       @io.as?(::UNIXSocket).try(&.send_buffer_size) || 0
     end
 
+    # Sets the `SO_SNDBUF` send buffer size in bytes on the underlying Unix socket.
     def send_buffer_size=(val : Int32) : Int32
       @io.as?(::UNIXSocket).try(&.send_buffer_size=(val))
       val
@@ -158,6 +170,7 @@ module VSock::Unix
 
     # --- Half-close ---
 
+    # Shuts down the read half of the Unix socket connection.
     def close_read : Nil
       if io = @io.as?(::UNIXSocket)
         io.close_read
@@ -166,6 +179,7 @@ module VSock::Unix
       end
     end
 
+    # Shuts down the write half of the Unix socket connection, sending EOF to the peer.
     def close_write : Nil
       if io = @io.as?(::UNIXSocket)
         io.close_write
@@ -176,16 +190,19 @@ module VSock::Unix
 
     # --- DGRAM operations (for type: DGRAM sockets) ---
 
+    # Sends a UTF-8 string datagram to `addr` and returns the number of bytes sent.
     def send(message : String, to addr : ::Socket::UNIXAddress) : Int32
       send(message.to_slice, to: addr)
     end
 
+    # Sends a raw byte datagram to `addr` via the provider and returns the number of bytes sent.
     def send(message : Bytes, to addr : ::Socket::UNIXAddress) : Int32
       raise IO::Error.new("Socket is closed") if @closed.get(:acquire)
       io = @io || raise ::Socket::Error.new("Not connected")
       @provider.send(io, message, to: addr)
     end
 
+    # Receives a datagram into `message` and returns `{bytes_read, sender_address}`.
     def receive(message : Bytes) : {Int32, ::Socket::UNIXAddress}
       raise IO::Error.new("Socket is closed") if @closed.get(:acquire)
       io = @io || raise ::Socket::Error.new("Not connected")

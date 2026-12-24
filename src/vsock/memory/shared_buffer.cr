@@ -27,20 +27,26 @@ module VSock::Memory
     @read_ready = Channel(Nil).new(1)
     @write_ready = Channel(Nil).new(1)
 
+    # Creates a new ring buffer with the given `max_capacity` in bytes.
+    # Raises `ArgumentError` if `max_capacity <= 0`.
     def initialize(max_capacity : Int32 = DEFAULT_CAPACITY)
       raise ArgumentError.new("max_capacity must be positive") if max_capacity <= 0
       @capacity = max_capacity
       @buffer = Bytes.new(max_capacity)
     end
 
+    # Returns the number of unread bytes currently buffered.
     def available : Int64
       @tail.get(:acquire) - @head.get(:acquire)
     end
 
+    # Returns `true` if this buffer has been closed.
     def closed? : Bool
       @closed.get(:acquire)
     end
 
+    # Writes all bytes in `data` to the ring buffer, blocking when full until
+    # space becomes available, `#write_timeout` expires, or the buffer closes.
     def write(data : Bytes) : Nil
       raise IO::Error.new("Buffer is closed") if @closed.get(:acquire)
       return if data.empty?
@@ -65,6 +71,8 @@ module VSock::Memory
       end
     end
 
+    # Reads up to `dest.size` bytes from the ring buffer, blocking when empty
+    # until data arrives, `#read_timeout` expires, or the buffer closes (returning `0`).
     def read(dest : Bytes) : Int32
       return 0 if dest.empty?
 
@@ -85,6 +93,8 @@ module VSock::Memory
       end
     end
 
+    # Closes the buffer and wakes any blocked readers or writers.
+    # Unread bytes remain readable until drained.
     def close : Nil
       return if @closed.swap(true, :acquire_release)
       @read_ready.close

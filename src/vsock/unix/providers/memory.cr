@@ -11,9 +11,11 @@ module VSock::Unix::Providers
   class Memory < Provider
     @gateway : VSock::Memory::Gateway
 
+    # Creates an in-memory Unix domain provider backed by `gateway` (or a new isolated gateway).
     def initialize(@gateway : VSock::Memory::Gateway = VSock::Memory::Gateway.new)
     end
 
+    # Returns the `VSock::Memory::Gateway` routing virtual Unix connections for this provider.
     getter gateway : VSock::Memory::Gateway
 
     def connect(path : String, type : ::Socket::Type) : IO

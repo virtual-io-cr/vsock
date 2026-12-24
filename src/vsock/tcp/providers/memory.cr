@@ -14,9 +14,11 @@ module VSock::TCP::Providers
   class Memory < Provider
     @gateway : VSock::Memory::Gateway
 
+    # Creates an in-memory TCP provider backed by `gateway` (or a new isolated gateway).
     def initialize(@gateway : VSock::Memory::Gateway = VSock::Memory::Gateway.new)
     end
 
+    # Returns the `VSock::Memory::Gateway` routing virtual TCP connections for this provider.
     getter gateway : VSock::Memory::Gateway
 
     def connect(addr : ::Socket::IPAddress, timeout : Time::Span?) : IO

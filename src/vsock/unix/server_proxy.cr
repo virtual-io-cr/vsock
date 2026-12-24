@@ -4,6 +4,7 @@ module VSock::Unix
   class ServerProxy
     @provider : Provider
 
+    # Creates a `ServerProxy` backed by `provider`.
     def initialize(@provider : Provider)
     end
 

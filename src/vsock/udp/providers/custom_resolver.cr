@@ -1,5 +1,7 @@
 require "../../middleware/resolver"
 
+# Built-in UDP provider implementations (`System`, `Memory`) and composable
+# middleware wrappers (`Filtering`, `Latency`, `Logging`, `CustomResolver`).
 module VSock::UDP::Providers
   # Custom DNS resolver middleware for UDP operations.
   #

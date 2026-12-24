@@ -1,5 +1,7 @@
 require "sync/rw_lock"
 
+# Shared middleware building blocks (filtering, latency, logging, and custom DNS
+# resolution) mixed into protocol-specific TCP, UDP, and Unix provider wrappers.
 module VSock::Middleware
   # Canonical representation of an IPv4 or IPv6 address.
   #

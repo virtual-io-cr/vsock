@@ -17,9 +17,13 @@ module VSock::Memory
     @closed = Atomic(Bool).new(false)
     @read_closed = Atomic(Bool).new(false)
     @write_closed = Atomic(Bool).new(false)
+    # Virtual local IP address associated with this socket endpoint, if any.
     property local_addr : ::Socket::IPAddress?
+
+    # Virtual remote peer IP address associated with this socket endpoint, if any.
     property remote_addr : ::Socket::IPAddress?
 
+    # Creates a `LinkedSocket` backed by separate `write_buffer` and `read_buffer` rings.
     def initialize(@write_buffer : SharedBuffer, @read_buffer : SharedBuffer)
     end
 
@@ -34,11 +38,13 @@ module VSock::Memory
       @write_buffer.write(slice)
     end
 
+    # Closes the read half of the socket so subsequent reads return EOF (`0`).
     def close_read : Nil
       return if @read_closed.swap(true, :acquire_release)
       @read_buffer.close
     end
 
+    # Closes the write half of the socket, signaling EOF to the peer's read end.
     def close_write : Nil
       return if @write_closed.swap(true, :acquire_release)
       @write_buffer.close
@@ -56,18 +62,22 @@ module VSock::Memory
       @closed.get(:acquire)
     end
 
+    # Returns the read timeout configured on the underlying read buffer, if any.
     def read_timeout : Time::Span?
       @read_buffer.read_timeout
     end
 
+    # Sets the read timeout on the underlying read buffer.
     def read_timeout=(timeout : Time::Span?) : Time::Span?
       @read_buffer.read_timeout = timeout
     end
 
+    # Returns the write timeout configured on the underlying write buffer, if any.
     def write_timeout : Time::Span?
       @write_buffer.write_timeout
     end
 
+    # Sets the write timeout on the underlying write buffer.
     def write_timeout=(timeout : Time::Span?) : Time::Span?
       @write_buffer.write_timeout = timeout
     end

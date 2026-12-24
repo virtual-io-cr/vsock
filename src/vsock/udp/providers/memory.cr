@@ -11,9 +11,11 @@ module VSock::UDP::Providers
   class Memory < Provider
     @gateway : VSock::Memory::Gateway
 
+    # Creates an in-memory UDP provider backed by `gateway` (or a new isolated gateway).
     def initialize(@gateway : VSock::Memory::Gateway = VSock::Memory::Gateway.new)
     end
 
+    # Returns the `VSock::Memory::Gateway` routing virtual UDP datagrams for this provider.
     getter gateway : VSock::Memory::Gateway
 
     def create(family : ::Socket::Family, bind_addr : ::Socket::IPAddress?) : IO

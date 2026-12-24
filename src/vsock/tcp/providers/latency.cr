@@ -17,6 +17,7 @@ module VSock::TCP::Providers
   class Latency < DelegatingProvider
     include Middleware::LatencyCore
 
+    # Wraps `inner` and injects optional delays before `#connect`, `#resolve`, and `#accept`.
     def initialize(inner : Provider,
                    @connect_delay : Time::Span = 0.milliseconds,
                    @resolve_delay : Time::Span = 0.milliseconds,
