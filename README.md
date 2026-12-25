@@ -195,6 +195,11 @@ tcp.socket.new("api.example.com", 443) # Allowed (unless it resolves to a blocke
 # tcp.socket.new("malicious.com", 80)  # Raises VSock::Middleware::ConnectionDenied
 ```
 
+`block_private_networks!` covers the IANA special-purpose address registries: private, shared (CGNAT), loopback, link-local, benchmarking, documentation, multicast and reserved ranges, and IPv6 ranges that carry IPv4 addresses (NAT64, 6to4, Teredo, IPv4-compatible). Two consequences:
+
+- On an IPv6-only network with NAT64 and DNS64, hosts without an IPv6 address of their own are blocked.
+- The memory provider resolves unknown names to `192.0.2.1`, a documentation address, which is blocked. Map the names in question with `CustomResolver` in tests.
+
 #### Unix Socket Path Filtering
 
 ```crystal
