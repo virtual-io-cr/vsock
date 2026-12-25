@@ -233,6 +233,7 @@ module VSock::Middleware
     @blocked_ports = Set(Int32).new
     @blocked_paths = Set(String).new
     @allowlist_active = false
+    @unlisted_names_blocked = false
     @allowed_hostnames = Set(String).new
     @allowed_cidrs = [] of CIDR
     @resolved_allowed_ips = Set(CanonicalIP).new
@@ -315,6 +316,21 @@ module VSock::Middleware
       self
     end
 
+    # Refuses to look up or use any host name that was not passed to
+    # `#allow_only_hosts`. Returns `self` for chaining.
+    #
+    # Without this, rules that only contain addresses do not apply to names until
+    # they are resolved. The query itself then still reaches name servers, and can
+    # carry data to whoever runs the one for its domain.
+    #
+    # ```
+    # filter.allow_only_hosts("203.0.113.0/24").block_unlisted_names!
+    # ```
+    def block_unlisted_names! : self
+      @rules_lock.write { @unlisted_names_blocked = true }
+      self
+    end
+
     # Enables Unix socket exact-path allowlisting (paths are canonicalized).
     # Returns `self` for chaining.
     #
@@ -358,7 +374,7 @@ module VSock::Middleware
             raise ConnectionDenied.new("Host blocked: #{hostname}")
           end
 
-          if @allowlist_active && !@allowed_hostnames.empty?
+          if @unlisted_names_blocked || (@allowlist_active && !@allowed_hostnames.empty?)
             unless @allowed_hostnames.includes?(norm)
               raise ConnectionDenied.new("Host not in allowlist: #{hostname}")
             end
@@ -440,7 +456,7 @@ module VSock::Middleware
             raise ConnectionDenied.new("Host blocked: #{host}")
           end
 
-          if @allowlist_active
+          if @allowlist_active || @unlisted_names_blocked
             unless @allowed_hostnames.includes?(norm)
               raise ConnectionDenied.new("Host not in allowlist: #{host}")
             end

@@ -4,7 +4,7 @@ module VSock::UDP::Providers
   # Filtering middleware for UDP operations.
   #
   # Enforces hostname, IP, CIDR, private network, and port rules on `#resolve`,
-  # `#create` (bind), `#send`, `#join_group`, and `#set_broadcast`.
+  # `#create` (bind), `#connect`, `#send`, `#join_group`, and `#set_broadcast`.
   #
   # ```
   # provider = VSock::UDP::Providers::Filtering.new(VSock::UDP::Providers::Memory.new) do |f|
@@ -37,6 +37,12 @@ module VSock::UDP::Providers
         check_host!(addr.address)
         check_port!(addr.port)
       end
+      super
+    end
+
+    def connect(to : ::Socket::IPAddress) : Nil
+      check_host!(to.address)
+      check_port!(to.port)
       super
     end
 

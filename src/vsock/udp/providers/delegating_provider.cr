@@ -17,6 +17,10 @@ module VSock::UDP::Providers
       @inner.send(socket, data, to)
     end
 
+    def connect(to : ::Socket::IPAddress) : Nil
+      @inner.connect(to)
+    end
+
     def receive(socket : IO, buffer : Bytes) : {Int32, ::Socket::IPAddress}
       @inner.receive(socket, buffer)
     end

@@ -15,6 +15,11 @@ module VSock::UDP
       to : ::Socket::IPAddress,
     ) : Int32
 
+    # Called before a socket gets *to* as the address for `UDP::Socket#send` without
+    # one. Filtering middleware can refuse it here. Sends nothing.
+    def connect(to : ::Socket::IPAddress) : Nil
+    end
+
     # Receive datagram from socket
     abstract def receive(
       socket : IO,
