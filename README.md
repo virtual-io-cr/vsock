@@ -343,6 +343,8 @@ Uses Crystal's built-in socket types and real OS networking:
 - `VSock::UDP::Providers::System`
 - `VSock::Unix::Providers::System`
 
+TCP servers set `SO_REUSEADDR`, so a restarted server gets its port back while old connections linger. Two live servers share an address and port only if both ask for it with `reuse_port: true`. As usual on macOS and BSD, one server may still take a wildcard address and another a specific one with the same port.
+
 ### Memory Provider
 
 Simulates networking entirely in-process:
