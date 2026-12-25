@@ -17,9 +17,12 @@ module VSock::TCP::Providers
       end
     end
 
+    # The port may still be in use by lingering connections of an earlier server
+    # (`SO_REUSEADDR`), but only with *reuse_port* by another live one.
     def bind(addr : ::Socket::IPAddress, backlog : Int32, reuse_port : Bool) : IO
       server = ::TCPServer.new(addr.family)
       begin
+        server.reuse_address = true
         server.reuse_port = reuse_port
         server.bind(addr)
         server.listen(backlog)

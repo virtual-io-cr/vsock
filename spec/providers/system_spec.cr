@@ -41,6 +41,38 @@ describe VSock::TCP::Providers::System do
       server.close
     end
 
+    it "takes a port again while old connections of it linger" do
+      network = VSock::TCP.system
+      server = network.server.new("127.0.0.1", 0)
+      address = server.local_address
+      client = network.socket.new("127.0.0.1", address.port)
+      peer = server.accept
+      # The side that closes first keeps the port in the TIME_WAIT state.
+      peer.close
+      client.gets_to_end.should eq("")
+      client.close
+      server.close
+
+      again = network.server.new("127.0.0.1", address.port)
+      again.local_address.should eq(address)
+      again.close
+    end
+
+    it "does not share a port with a live server" do
+      network = VSock::TCP.system
+      server = network.server.new("127.0.0.1", 0)
+      port = server.local_address.port
+      expect_raises(Socket::Error, /in use/) { network.server.new("127.0.0.1", port) }
+      expect_raises(Socket::Error, /in use/) { network.server.new("127.0.0.1", port, reuse_port: true) }
+
+      # Only SO_REUSEADDR is set by default, never SO_REUSEPORT.
+      listener = VSock::TCP::Providers::System.new.bind(Socket::IPAddress.new("127.0.0.1", 0), 1, false).as(TCPServer)
+      listener.reuse_address?.should be_true
+      listener.reuse_port?.should be_false
+      listener.close
+      server.close
+    end
+
     it "accepts real connections and exchanges data" do
       network = VSock::TCP.system
       server = network.server.new("127.0.0.1", 0)
