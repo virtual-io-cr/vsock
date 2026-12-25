@@ -65,6 +65,7 @@ module VSock::UDP
     # address if the socket is not yet bound.
     def connect(addr : ::Socket::IPAddress) : Nil
       raise IO::Error.new("Socket is closed") if @closed.get(:acquire)
+      @provider.connect(addr)
       @connected_addr = addr
       # Ensure we have a socket (auto-bind to ephemeral port if needed)
       if @io.nil?

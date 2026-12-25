@@ -204,6 +204,36 @@ describe "Filtering Security Hardening" do
       sock.close
     end
 
+    it "sends no query for unlisted names if only addresses are allowed and such names are blocked" do
+      counter = CountingUDPProvider.new(VSock::UDP::Providers::Memory.new)
+      addresses = VSock::UDP::Providers::Filtering.new(counter, &.allow_only_hosts("203.0.113.0/24").block_unlisted_names!)
+      names = VSock::UDP::Providers::Filtering.new(counter, &.allow_only_hosts("api.example.com").block_unlisted_names!)
+      blocklist = VSock::UDP::Providers::Filtering.new(counter, &.block_private_networks!.block_unlisted_names!)
+      {addresses, names, blocklist}.each do |filter|
+        expect_raises(VSock::Middleware::ConnectionDenied, /Host not in allowlist/) { filter.resolve("secret.attacker.com") }
+      end
+      counter.resolve_calls.should eq 0
+
+      names.resolve("API.example.com.").should_not be_empty
+      counter.resolve_calls.should eq 1
+    end
+
+    it "refuses blocked destinations when a UDP socket connects" do
+      filter = VSock::UDP::Providers::Filtering.new(VSock::UDP::Providers::Memory.new, &.block_port(53).block_host("10.0.0.0/8"))
+      # Middleware around the filter passes the question on.
+      {filter, VSock::UDP::Providers::Latency.new(filter)}.each do |provider|
+        socket = VSock::UDP::Network.new(provider).socket.new
+        { {"203.0.113.1", 53}, {"10.1.2.3", 80} }.each do |address, port|
+          expect_raises(VSock::Middleware::ConnectionDenied) { socket.connect(::Socket::IPAddress.new(address, port)) }
+          expect_raises(::Socket::Error, "Not connected") { socket.send("data") }
+        end
+        allowed = ::Socket::IPAddress.new("203.0.113.1", 80)
+        socket.connect(allowed)
+        socket.remote_address.should eq allowed
+        socket.close
+      end
+    end
+
     it "gates UDP join_group and broadcast= when blocked by filtering" do
       base = VSock::UDP::Providers::Memory.new
       filter = VSock::UDP::Providers::Filtering.new(base) do |rules|
