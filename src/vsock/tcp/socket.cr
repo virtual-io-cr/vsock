@@ -19,6 +19,8 @@ module VSock::TCP
   class Socket < IO
     @provider : Provider
     @io : IO?
+    # Handle of a socket that is bound, but not connected yet.
+    @client : IO?
     @local_addr : ::Socket::IPAddress?
     @remote_addr : ::Socket::IPAddress?
     @closed = Atomic(Bool).new(false)
@@ -31,11 +33,38 @@ module VSock::TCP
                              @remote_addr : ::Socket::IPAddress? = nil)
     end
 
+    # Binds this socket to a local address before it is connected, to choose the
+    # address and port the connection comes from. Port 0 picks a free port, which
+    # `#local_address` then tells.
+    #
+    # Raises `NotImplementedError` if the provider cannot bind clients.
+    #
+    # ```
+    # tcp = VSock::TCP.memory
+    # server = tcp.server.new("127.0.0.1", 80)
+    # socket = tcp.socket.new
+    # socket.bind(Socket::IPAddress.new("127.0.0.1", 5000))
+    # socket.connect(server.local_address)
+    # server.accept.remote_address # => Socket::IPAddress(127.0.0.1:5000)
+    # ```
+    def bind(addr : ::Socket::IPAddress) : Nil
+      raise IO::Error.new("Socket is closed") if @closed.get(:acquire)
+      raise ::Socket::Error.new("Already connected") if @io
+      raise ::Socket::Error.new("Already bound") if @client
+      @client = @provider.bind_client(addr)
+      @local_addr = addr
+    end
+
     # Deferred connect - delegates to provider, stores returned IO
     def connect(addr : ::Socket::IPAddress, timeout : Time::Span? = nil) : Nil
       raise IO::Error.new("Socket is closed") if @closed.get(:acquire)
       raise ::Socket::Error.new("Already connected") if @io
-      io = @provider.connect(addr, timeout)
+      if client = @client
+        io = @provider.connect_client(client, addr, timeout)
+        @client = nil
+      else
+        io = @provider.connect(addr, timeout)
+      end
       apply_timeouts(io)
       @io = io
       @remote_addr = addr
@@ -59,6 +88,8 @@ module VSock::TCP
       return if @closed.swap(true, :acquire_release)
       @io.try &.close
       @io = nil
+      @client.try &.close
+      @client = nil
     end
 
     def closed? : Bool
@@ -119,9 +150,10 @@ module VSock::TCP
 
     # Returns the local `Socket::IPAddress` of this socket, raising `Socket::Error` if unavailable.
     def local_address : ::Socket::IPAddress
-      if io = @io.as?(::TCPSocket)
+      io = @io || @client
+      if io.is_a?(::TCPSocket)
         io.local_address
-      elsif io = @io
+      elsif io
         if io.responds_to?(:local_addr) && (addr = io.local_addr)
           addr
         else

@@ -23,6 +23,10 @@ module VSock::Memory
     # Virtual remote peer IP address associated with this socket endpoint, if any.
     property remote_addr : ::Socket::IPAddress?
 
+    # :nodoc:
+    # Called once, when this endpoint is closed.
+    property on_close : Proc(Nil)?
+
     # Creates a `LinkedSocket` backed by separate `write_buffer` and `read_buffer` rings.
     def initialize(@write_buffer : SharedBuffer, @read_buffer : SharedBuffer)
     end
@@ -56,6 +60,7 @@ module VSock::Memory
       @write_closed.set(true, :release)
       @write_buffer.close
       @read_buffer.close
+      @on_close.try &.call
     end
 
     def closed? : Bool

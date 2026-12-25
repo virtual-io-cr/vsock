@@ -29,6 +29,14 @@ module VSock::TCP::Providers
       client_io
     end
 
+    def bind_client(local_address : ::Socket::IPAddress) : IO
+      @gateway.bind_tcp_client(local_address)
+    end
+
+    def connect_client(client : IO, addr : ::Socket::IPAddress, timeout : Time::Span?) : IO
+      client.as(VSock::Memory::VirtualTCPClient).connect(addr, timeout)
+    end
+
     def bind(addr : ::Socket::IPAddress, backlog : Int32, reuse_port : Bool) : IO
       @gateway.bind_tcp(addr, backlog)
     end

@@ -1,5 +1,6 @@
 require "sync/rw_lock"
 require "./linked_socket"
+require "./virtual_tcp_client"
 
 # In-memory virtual networking primitives (`Gateway`, `LinkedSocket`, and `SharedBuffer`)
 # powering `VSock::TCP::Providers::Memory`, `VSock::UDP::Providers::Memory`, and
@@ -264,6 +265,7 @@ module VSock::Memory
     property max_unix_listeners : Int32
 
     @tcp_listeners = {} of AddrKey => VirtualTCPListener
+    @tcp_clients = Set(AddrKey).new
     @udp_sockets = {} of AddrKey => VirtualUDPSocket
     @unix_listeners = {} of String => VirtualUnixListener
     @tcp_lock = Sync::RWLock.new
@@ -325,7 +327,7 @@ module VSock::Memory
                      end
 
         key = AddrKey.new(bound_addr.address, bound_addr.port)
-        if @tcp_listeners.has_key?(key)
+        if @tcp_listeners.has_key?(key) || tcp_client_conflict_unlocked?(bound_addr)
           raise IO::Error.new("Address already in use: #{bound_addr}")
         end
 
@@ -344,6 +346,35 @@ module VSock::Memory
           @tcp_listeners.delete(key)
         end
       end
+    end
+
+    # :nodoc:
+    # Reserves `address` for a client (choosing a port when `address.port == 0`).
+    def bind_tcp_client(address : ::Socket::IPAddress) : VirtualTCPClient
+      @tcp_lock.write do
+        address = ::Socket::IPAddress.new(address.address, find_free_tcp_port_unlocked) if address.port == 0
+        listening = @tcp_listeners.each_key.any? { |key| overlap?(key, address) }
+        if listening || tcp_client_conflict_unlocked?(address)
+          raise IO::Error.new("Address already in use: #{address}")
+        end
+        @tcp_clients << AddrKey.new(address.address, address.port)
+      end
+      VirtualTCPClient.new(address, self)
+    end
+
+    # :nodoc:
+    def unbind_tcp_client(address : ::Socket::IPAddress) : Nil
+      @tcp_lock.write { @tcp_clients.delete(AddrKey.new(address.address, address.port)) }
+    end
+
+    private def tcp_client_conflict_unlocked?(address : ::Socket::IPAddress) : Bool
+      @tcp_clients.any? { |key| overlap?(key, address) }
+    end
+
+    # Whether both take the same port of an address. A wildcard has them all.
+    private def overlap?(key : AddrKey, address : ::Socket::IPAddress) : Bool
+      return false unless key.port == address.port
+      key.address == address.address || {key.address, address.address}.any?(&.in?("0.0.0.0", "::"))
     end
 
     # Connects to a virtual TCP listener bound at `target` (or matching wildcard
@@ -397,7 +428,7 @@ module VSock::Memory
       attempts = EPHEMERAL_PORT_MAX - EPHEMERAL_PORT_MIN + 1
       attempts.times do
         port = allocate_ephemeral_port
-        taken = @tcp_listeners.each_key.any? { |k| k.port == port }
+        taken = @tcp_listeners.each_key.any?(&.port.== port) || @tcp_clients.any?(&.port.== port)
         return port unless taken
       end
       raise IO::Error.new("No free ephemeral ports")

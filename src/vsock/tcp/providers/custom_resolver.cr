@@ -28,6 +28,14 @@ module VSock::TCP::Providers
       yield self
     end
 
+    def bind_client(local_address : ::Socket::IPAddress) : IO
+      @inner.bind_client(local_address)
+    end
+
+    def connect_client(client : IO, addr : ::Socket::IPAddress, timeout : Time::Span?) : IO
+      @inner.connect_client(client, addr, timeout)
+    end
+
     def resolve(hostname : String) : Array(::Socket::IPAddress)
       resolve_override(hostname) || super
     end

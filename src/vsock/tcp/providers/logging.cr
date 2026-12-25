@@ -23,13 +23,19 @@ module VSock::TCP::Providers
     end
 
     def connect(addr : ::Socket::IPAddress, timeout : Time::Span?) : IO
-      log "CONNECT #{addr}"
-      io = super
-      log "CONNECTED to #{addr}"
-      io
+      log_connect(addr) { super }
+    end
+
+    def bind_client(local_address : ::Socket::IPAddress) : IO
+      log "BIND CLIENT #{local_address}"
+      @inner.bind_client(local_address)
     rescue ex
-      log "CONNECT FAILED #{addr}: #{ex.message}"
+      log "BIND CLIENT FAILED #{local_address}: #{ex.message}"
       raise ex
+    end
+
+    def connect_client(client : IO, addr : ::Socket::IPAddress, timeout : Time::Span?) : IO
+      log_connect(addr) { @inner.connect_client(client, addr, timeout) }
     end
 
     def bind(addr : ::Socket::IPAddress, backlog : Int32, reuse_port : Bool) : IO
@@ -56,6 +62,16 @@ module VSock::TCP::Providers
       result = super
       log "RESOLVE #{hostname} -> #{result.map(&.to_s).join(", ")}"
       result
+    end
+
+    private def log_connect(addr : ::Socket::IPAddress, & : -> IO) : IO
+      log "CONNECT #{addr}"
+      io = yield
+      log "CONNECTED to #{addr}"
+      io
+    rescue ex
+      log "CONNECT FAILED #{addr}: #{ex.message}"
+      raise ex
     end
   end
 end
