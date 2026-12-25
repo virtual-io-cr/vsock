@@ -173,7 +173,7 @@ describe "Filtering Security Hardening" do
       end
 
       # Public IP should remain allowed
-      filter.resolve("203.0.113.1").first.address.should eq("203.0.113.1")
+      filter.resolve("8.8.8.8").first.address.should eq("8.8.8.8")
     end
   end
 
