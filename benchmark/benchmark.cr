@@ -27,6 +27,17 @@ def benchmark_operation(name : String, providers : Array(ProviderConfig), warmup
   end
 end
 
+# macOS frees closed sockets later than this can open new ones, and then has no
+# buffers left. Waits until it has caught up.
+def with_buffers(& : -> T) : T forall T
+  loop do
+    return yield
+  rescue ex : ::Socket::Error
+    raise ex unless ex.os_error == Errno::ENOBUFS
+    sleep 10.milliseconds
+  end
+end
+
 # Main
 puts "VSock Provider Benchmarks"
 puts "=" * 80
@@ -118,8 +129,7 @@ end
 # TCP Operations
 benchmark_operation("tcp.server.new(host, port) + close", providers) do |config|
   if config.name == "System"
-    server = config.tcp.server.new("127.0.0.1", 0)
-    server.close
+    with_buffers { config.tcp.server.new("127.0.0.1", 0) }.close
   else
     # Avoid exhausting the in-memory gateway ephemeral port range.
     server_port = 20_000
@@ -175,14 +185,12 @@ end
 
 # UDP Operations
 benchmark_operation("udp.socket.new + close", providers) do |config|
-  socket = config.udp.socket.new
-  socket.close
+  with_buffers { config.udp.socket.new }.close
 end
 
 benchmark_operation("udp.socket.new(host, port) + close", providers) do |config|
   if config.name == "System"
-    socket = config.udp.socket.new("127.0.0.1", 0)
-    socket.close
+    with_buffers { config.udp.socket.new("127.0.0.1", 0) }.close
   else
     port = 21_000
     loop do
