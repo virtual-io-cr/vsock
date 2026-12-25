@@ -295,6 +295,12 @@ socket = tcp.socket.new("host", port)
 socket = tcp.socket.new(Socket::Family::INET)
 tcp.socket.open("host", port) { |s| ... }
 
+# Connect from a chosen local address (port 0 picks a free port)
+socket = tcp.socket.new
+socket.bind(Socket::IPAddress.new("192.168.1.5", 0))
+socket.local_address.port # => 52114
+socket.connect(Socket::IPAddress.new("192.168.1.9", 80))
+
 # Server operations
 server = tcp.server.new("host", port)
 server = tcp.server.new(port)
@@ -362,6 +368,8 @@ Each category provides composable middleware:
 - `Logging` - Log network operations to any `IO`
 - `Latency` - Simulate resolve/connect/accept/operation delays
 - `CustomResolver` - Override DNS resolution (TCP/UDP only)
+
+A middleware of your own, derived from `VSock::TCP::Providers::DelegatingProvider`, sees unbound connections in `#connect`. Those of sockets with a local address (`Socket#bind`) raise `NotImplementedError` until it overrides `#bind_client` and `#connect_client` too, so that they cannot get past it.
 
 ## Development
 

@@ -4,7 +4,9 @@ module VSock::TCP::Providers
   # Filtering middleware for TCP connections.
   #
   # Enforces hostname, IP, CIDR (with IPv4-mapped IPv6 unwrapping), private
-  # network, and port rules on `#resolve`, `#connect`, and `#bind`.
+  # network, and port rules on `#resolve`, `#connect`, and `#bind`. A client may be
+  # bound to any local address, because that is not where it connects to, but not
+  # to a blocked port.
   #
   # ```
   # provider = VSock::TCP::Providers::Filtering.new(VSock::TCP::Providers::System.new) do |f|
@@ -37,6 +39,17 @@ module VSock::TCP::Providers
       check_host!(addr.address)
       check_port!(addr.port)
       super
+    end
+
+    def bind_client(local_address : ::Socket::IPAddress) : IO
+      check_port!(local_address.port)
+      @inner.bind_client(local_address)
+    end
+
+    def connect_client(client : IO, addr : ::Socket::IPAddress, timeout : Time::Span?) : IO
+      check_host!(addr.address)
+      check_port!(addr.port)
+      @inner.connect_client(client, addr, timeout)
     end
 
     def bind(addr : ::Socket::IPAddress, backlog : Int32, reuse_port : Bool) : IO

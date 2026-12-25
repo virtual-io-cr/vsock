@@ -30,6 +30,15 @@ module VSock::TCP::Providers
       super
     end
 
+    def bind_client(local_address : ::Socket::IPAddress) : IO
+      @inner.bind_client(local_address)
+    end
+
+    def connect_client(client : IO, addr : ::Socket::IPAddress, timeout : Time::Span?) : IO
+      apply_connect_delay
+      @inner.connect_client(client, addr, timeout)
+    end
+
     def accept(listener : IO) : IO
       apply_accept_delay
       super
