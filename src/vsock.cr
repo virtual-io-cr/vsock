@@ -63,5 +63,5 @@ require "./vsock/context"
 # ```
 module VSock
   # Shard version string.
-  VERSION = "1.1.0"
+  VERSION = "1.1.1"
 end
