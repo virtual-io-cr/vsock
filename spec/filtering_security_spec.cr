@@ -57,6 +57,28 @@ describe "Filtering Security Hardening" do
       udp_counter.resolve_calls.should eq(0)
     end
 
+    it "forgets the addresses of allowlisted hostnames after a while" do
+      base = VSock::TCP::Providers::Memory.new(VSock::Memory::Gateway.new)
+      resolver = VSock::TCP::Providers::CustomResolver.new(base) do |res|
+        res.map_host("api.example.com", "203.0.113.10")
+      end
+      filter = VSock::TCP::Providers::Filtering.new(resolver) do |rules|
+        rules.allow_only_hosts("api.example.com").resolved_address_lifetime(200.milliseconds)
+      end
+      server = VSock::TCP::Network.new(base).server.new("203.0.113.10", 443)
+      address = ::Socket::IPAddress.new("203.0.113.10", 443)
+
+      2.times do
+        expect_raises(VSock::Middleware::ConnectionDenied, /Host not in allowlist/) { filter.connect(address, nil) }
+        filter.resolve("api.example.com")
+        filter.connect(address, nil).close
+        sleep 250.milliseconds
+      end
+      server.close
+
+      expect_raises(ArgumentError) { filter.resolved_address_lifetime(0.seconds) }
+    end
+
     it "allows allowlisted hostname to resolve and connect while blocking unapproved direct IPs" do
       gateway = VSock::Memory::Gateway.new
       base = VSock::TCP::Providers::Memory.new(gateway)
