@@ -236,7 +236,9 @@ module VSock::Middleware
     @unlisted_names_blocked = false
     @allowed_hostnames = Set(String).new
     @allowed_cidrs = [] of CIDR
-    @resolved_allowed_ips = Set(CanonicalIP).new
+    # Until when addresses of allowed names may be used.
+    @resolved_allowed_ips = {} of CanonicalIP => Time::Instant
+    @resolved_address_lifetime : Time::Span = 1.hour
     @allowed_paths : Set(String)? = nil
     @allowed_path_prefixes : Array(String)? = nil
 
@@ -313,6 +315,22 @@ module VSock::Middleware
           end
         end
       end
+      self
+    end
+
+    # Sets how long the addresses of a name from `#allow_only_hosts` may be used after
+    # it was looked up, an hour unless changed. Returns `self` for chaining.
+    #
+    # Later, connections and datagrams to such an address are denied until the name is
+    # looked up again, since the address may belong to somebody else by then. What is
+    # connected already stays so.
+    #
+    # ```
+    # filter.allow_only_hosts("api.example.com").resolved_address_lifetime(5.minutes)
+    # ```
+    def resolved_address_lifetime(lifetime : Time::Span) : self
+      raise ArgumentError.new("The lifetime must be positive") unless lifetime.positive?
+      @rules_lock.write { @resolved_address_lifetime = lifetime }
       self
     end
 
@@ -430,7 +448,7 @@ module VSock::Middleware
       end
 
       if @allowlist_active && !hostname_explicitly_allowed
-        unless @allowed_cidrs.any?(&.matches?(ip)) || @resolved_allowed_ips.includes?(ip)
+        unless @allowed_cidrs.any?(&.matches?(ip)) || recently_resolved?(ip)
           return ConnectionDenied.new("Host not in allowlist: #{addr_str}")
         end
       end
@@ -438,10 +456,17 @@ module VSock::Middleware
       nil
     end
 
+    private def recently_resolved?(ip : CanonicalIP) : Bool
+      expiry = @resolved_allowed_ips[ip]?
+      !expiry.nil? && Time.instant < expiry
+    end
+
     private def cache_resolved_ips(ips : Array(CanonicalIP)) : Nil
       return if ips.empty?
       @rules_lock.write do
-        ips.each { |ip| @resolved_allowed_ips << ip }
+        now = Time.instant
+        @resolved_allowed_ips.reject! { |_, expiry| expiry <= now }
+        ips.each { |ip| @resolved_allowed_ips[ip] = now + @resolved_address_lifetime }
       end
     end
 
@@ -508,7 +533,7 @@ module VSock::Middleware
       end
 
       if @allowlist_active
-        unless @allowed_cidrs.any?(&.matches?(ip)) || @resolved_allowed_ips.includes?(ip)
+        unless @allowed_cidrs.any?(&.matches?(ip)) || recently_resolved?(ip)
           raise ConnectionDenied.new("Host not in allowlist: #{original}")
         end
       end

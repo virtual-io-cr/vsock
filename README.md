@@ -197,6 +197,8 @@ tcp.socket.new("api.example.com", 443) # Allowed (unless it resolves to a blocke
 
 Rules made of addresses do not stop a name from being looked up, and a DNS query can carry data out. Add `f.block_unlisted_names!` to refuse every name that `allow_only_hosts` does not list before anything is sent.
 
+The addresses of a name that `allow_only_hosts` lists can be used for an hour after it was looked up, and then again after the next lookup. `f.resolved_address_lifetime(5.minutes)` changes that.
+
 `block_private_networks!` covers the IANA special-purpose address registries: private, shared (CGNAT), loopback, link-local, benchmarking, documentation, multicast and reserved ranges, and IPv6 ranges that carry IPv4 addresses (NAT64, 6to4, Teredo, IPv4-compatible). Two consequences:
 
 - On an IPv6-only network with NAT64 and DNS64, hosts without an IPv6 address of their own are blocked.
